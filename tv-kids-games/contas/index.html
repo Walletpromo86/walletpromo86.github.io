@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Contas Rápidas — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#1e88e5;--c2:#0b2a5c}
+#q{font-size:clamp(48px,16vw,96px);font-weight:900;margin-bottom:20px}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(88vw,420px)}
+#opts .btn{font-size:36px;padding:18px}.lv{font-size:15px;padding:8px 12px}
+</style>
+</head>
+<body>
+<header><h1>➕ Contas</h1><span class="pill" id="pts">⭐ 0</span><span class="pill" id="time">⏱ 60</span></header>
+<div style="display:flex;gap:8px;margin:6px"><button class="btn lv" data-l="1">+ até 10</button><button class="btn lv" data-l="2">+ − até 20</button><button class="btn lv" data-l="3">× tabuada</button></div>
+<div class="stage"><div style="text-align:center"><div id="q">?</div><div id="opts"></div></div></div>
+<script src="../common.js"></script>
+<script>
+let level=1,pts=0,time=60,timer,ans;
+function make(){let a,b,op;if(level===1){a=TK.rnd(0,5);b=TK.rnd(0,5);op='+';}
+ else if(level===2){op=Math.random()<.5?'+':'−';a=TK.rnd(0,20);b=TK.rnd(0,op==='+'?20-a:a);}else{op='×';a=TK.rnd(1,10);b=TK.rnd(1,10);}
+ ans=op==='+'?a+b:op==='−'?a-b:a*b;document.getElementById('q').textContent=`${a} ${op} ${b} = ?`;
+ const s=new Set([ans]);while(s.size<4){s.add(Math.max(0,ans+TK.rnd(-5,5)));}
+ const o=document.getElementById('opts');o.innerHTML='';TK.shuffle([...s]).forEach(v=>{const bt=document.createElement('button');bt.className='btn';bt.textContent=v;bt.onclick=()=>pick(v,bt);o.appendChild(bt);});}
+function pick(v,bt){if(time<=0)return;if(v===ans){pts++;TK.good();document.getElementById('pts').textContent='⭐ '+pts;make();}else{TK.bad();bt.classList.add('shake');bt.style.opacity=.4;}}
+function start(l){level=l;pts=0;time=60;clearInterval(timer);document.getElementById('pts').textContent='⭐ 0';make();
+ timer=setInterval(()=>{time--;document.getElementById('time').textContent='⏱ '+time;if(time<=0){clearInterval(timer);const b=TK.best('contas'+level,pts);TK.win();TK.overlay('⏰ Tempo!',`Acertaste ${pts} contas. Recorde: ${b}`,'Outra vez',()=>start(level));}},1000);}
+document.querySelectorAll('.lv').forEach(b=>b.onclick=()=>{TK.tap();start(+b.dataset.l)});
+TK.overlay('➕ Contas Rápidas','Quantas contas consegues acertar em 1 minuto? Escolhe o nível em cima.','Começar',()=>start(1));
+</script>
+</body>
+</html>

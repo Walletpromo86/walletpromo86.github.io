@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Labirinto — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#8e24aa;--c2:#2a0b3d}
+#cv{background:#fff;border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.25);touch-action:none}
+#pad{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0 16px}#pad div{display:flex;gap:70px}#pad .btn{padding:10px 20px;font-size:26px}
+</style>
+</head>
+<body>
+<header><h1>🌀 Labirinto</h1><span class="pill" id="lv">Nível 1</span></header>
+<div class="stage"><canvas id="cv"></canvas></div>
+<div id="pad"><button class="btn" data-d="0,-1">⬆️</button><div><button class="btn" data-d="-1,0">⬅️</button><button class="btn" data-d="1,0">➡️</button></div><button class="btn" data-d="0,1">⬇️</button></div>
+<script src="../common.js"></script>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');let lvl=1,n,walls,me,cell;
+function gen(){n=5+lvl*2;walls=[];for(let y=0;y<n;y++){walls[y]=[];for(let xx=0;xx<n;xx++)walls[y][xx]={t:1,r:1,b:1,l:1,v:0};}
+ const st=[[0,0]];walls[0][0].v=1;while(st.length){const[cx,cy]=st[st.length-1];const nb=[[0,-1,'t','b'],[1,0,'r','l'],[0,1,'b','t'],[-1,0,'l','r']].map(([dx,dy,a,b])=>[cx+dx,cy+dy,a,b]).filter(([a,b])=>a>=0&&b>=0&&a<n&&b<n&&!walls[b][a].v);
+  if(!nb.length){st.pop();continue;}const[nx,ny,a,b]=nb[TK.rnd(0,nb.length-1)];walls[cy][cx][a]=0;walls[ny][nx][b]=0;walls[ny][nx].v=1;st.push([nx,ny]);}
+ me={x:0,y:0};document.getElementById('lv').textContent='Nível '+lvl;fit();}
+function fit(){const s=Math.min(innerWidth*.92,innerHeight-260);cell=Math.floor(s/n);cv.width=cv.height=cell*n;draw();}
+function draw(){x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.strokeStyle='#4a148c';x.lineWidth=Math.max(2,cell/8);x.lineCap='round';
+ for(let y=0;y<n;y++)for(let xx=0;xx<n;xx++){const w=walls[y][xx],X=xx*cell,Y=y*cell;x.beginPath();if(w.t){x.moveTo(X,Y);x.lineTo(X+cell,Y);}if(w.r){x.moveTo(X+cell,Y);x.lineTo(X+cell,Y+cell);}if(w.b){x.moveTo(X,Y+cell);x.lineTo(X+cell,Y+cell);}if(w.l){x.moveTo(X,Y);x.lineTo(X,Y+cell);}x.stroke();}
+ x.font=(cell*.75)+'px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🧀',(n-.5)*cell,(n-.5)*cell+2);x.fillText('🐭',(me.x+.5)*cell,(me.y+.5)*cell+2);}
+function go(dx,dy){const w=walls[me.y][me.x];if((dx===1&&w.r)||(dx===-1&&w.l)||(dy===1&&w.b)||(dy===-1&&w.t)){TK.tone(150,.05);return;}me.x+=dx;me.y+=dy;TK.tap();draw();
+ if(me.x===n-1&&me.y===n-1){TK.win();TK.overlay('🧀 Chegaste ao queijo!',`Nível ${lvl} concluído.`,'Próximo nível',()=>{lvl=Math.min(lvl+1,8);gen();});}}
+document.querySelectorAll('[data-d]').forEach(b=>b.onpointerdown=e=>{e.preventDefault();const[a,c]=b.dataset.d.split(',').map(Number);go(a,c);});
+let sx,sy;cv.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});cv.addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;Math.abs(dx)>Math.abs(dy)?go(Math.sign(dx),0):go(0,Math.sign(dy));});
+addEventListener('keydown',e=>{const m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(m)go(...m);});addEventListener('resize',fit);gen();
+</script>
+</body>
+</html>

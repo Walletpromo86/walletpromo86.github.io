@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Simão Diz — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ffb020;--c2:#7a2e00}
+#pad{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(86vw,420px);aspect-ratio:1}
+.k{border-radius:28px;opacity:.55;transition:opacity .1s,transform .1s;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:56px;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.k.on{opacity:1;transform:scale(1.05)}
+</style>
+</head>
+<body>
+<header><h1>🎵 Simão Diz</h1><span class="pill" id="lvl">Nível 1</span><span class="pill" id="best">🏆 0</span></header>
+<div class="stage"><div id="pad"></div></div>
+<p id="msg" style="font-size:22px;font-weight:800;margin:6px 0 20px">Vê e repete a sequência!</p>
+<script src="../common.js"></script>
+<script>
+const K=[{c:'#e53935',f:330,e:'🍓'},{c:'#43a047',f:392,e:'🍏'},{c:'#1e88e5',f:494,e:'🫐'},{c:'#fdd835',f:587,e:'🍋'}];
+const P=document.getElementById('pad'),M=document.getElementById('msg');let seq=[],pos=0,busy=true;
+K.forEach((k,i)=>{const d=document.createElement('div');d.className='k';d.style.background=k.c;d.textContent=k.e;d.onclick=()=>press(i);P.appendChild(d);});
+document.getElementById('best').textContent='🏆 '+TK.best('simao');
+function light(i,ms=380){const d=P.children[i];d.classList.add('on');TK.tone(K[i].f,ms/1000,'triangle',.2);setTimeout(()=>d.classList.remove('on'),ms);}
+function next(){seq.push(TK.rnd(0,3));pos=0;busy=true;document.getElementById('lvl').textContent='Nível '+seq.length;M.textContent='Vê com atenção…';
+ const sp=Math.max(260,600-seq.length*25);seq.forEach((v,i)=>setTimeout(()=>light(v,sp*.7),700+i*sp));setTimeout(()=>{busy=false;M.textContent='A tua vez!';},700+seq.length*sp);}
+function press(i){if(busy)return;light(i,200);if(i!==seq[pos]){busy=true;TK.bad();const n=seq.length-1;document.getElementById('best').textContent='🏆 '+TK.best('simao',n);
+ TK.overlay('Ups! 🙈',`Chegaste ao nível ${seq.length}.`,'Tentar outra vez',()=>{seq=[];next();});return;}
+ pos++;if(pos===seq.length){busy=true;TK.good();M.textContent='Muito bem! 👏';setTimeout(next,800);}}
+TK.overlay('🎵 Simão Diz','As frutas acendem-se com um som. Repete a mesma ordem!','Começar',()=>{seq=[];next();});
+</script>
+</body>
+</html>

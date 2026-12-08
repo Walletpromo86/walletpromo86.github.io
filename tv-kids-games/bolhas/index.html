@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rebenta Bolhas — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#29b6f6;--c2:#0d3a6e}
+#sky{overflow:hidden}.b{position:absolute;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff9,#fff2 40%,var(--h) 70%);border:2px solid #fff8;display:flex;align-items:center;justify-content:center;cursor:pointer;animation:up linear forwards}
+.b span{font-size:.5em}@keyframes up{from{transform:translateY(0)}to{transform:translateY(calc(-100vh - 160px))}}
+.boom{position:absolute;font-size:40px;pointer-events:none;animation:pop .4s ease forwards}
+</style>
+</head>
+<body>
+<header><h1>🫧 Bolhas</h1><span class="pill" id="pts">⭐ 0</span></header><div class="stage" id="sky"></div>
+<script src="../common.js"></script>
+<script>
+const S=document.getElementById('sky');let pts=0;const E=['🐟','⭐','🍓','🐥','🌸','🍬','🎈','🐞'];const H=['#ff8a80','#ffd180','#b9f6ca','#80d8ff','#ea80fc','#ffff8d'];
+function bubble(){const r=TK.rnd(60,120),b=document.createElement('div');b.className='b';b.style.width=b.style.height=r+'px';b.style.fontSize=r+'px';b.style.left=TK.rnd(0,innerWidth-r)+'px';b.style.top=(S.clientHeight+20)+'px';
+ b.style.setProperty('--h',H[TK.rnd(0,H.length-1)]);b.style.animationDuration=TK.rnd(5,9)+'s';b.innerHTML='<span>'+E[TK.rnd(0,E.length-1)]+'</span>';
+ b.onpointerdown=()=>{pts++;document.getElementById('pts').textContent='⭐ '+pts;TK.tone(TK.rnd(500,900),.08,'sine',.2);const r2=b.getBoundingClientRect(),s=S.getBoundingClientRect();
+  const k=document.createElement('div');k.className='boom';k.textContent='💥';k.style.left=(r2.left-s.left+r/2-20)+'px';k.style.top=(r2.top-s.top+r/2-20)+'px';S.appendChild(k);setTimeout(()=>k.remove(),400);b.remove();if(pts%25===0)TK.confetti(20);};
+ b.addEventListener('animationend',()=>b.remove());S.appendChild(b);}
+setInterval(bubble,700);bubble();
+</script>
+</body>
+</html>

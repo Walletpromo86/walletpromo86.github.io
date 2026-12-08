@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Puzzle Deslizante — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#00acc1;--c2:#063b46}
+#pz{display:grid;gap:8px;width:min(90vw,440px);aspect-ratio:1}
+.t{background:linear-gradient(135deg,#fff,#d7f5fa);color:#063b46;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:clamp(26px,9vw,52px);font-weight:900;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25);transition:transform .08s}
+.t.e{background:transparent;box-shadow:none;cursor:default}
+</style>
+</head>
+<body>
+<header><h1>🧩 Puzzle</h1><span class="pill" id="mv">Jogadas: 0</span></header>
+<div class="stage"><div id="pz"></div></div>
+<div style="display:flex;gap:10px;padding:10px 0 18px"><button class="btn" data-n="3">3×3</button><button class="btn" data-n="4">4×4</button></div>
+<script src="../common.js"></script>
+<script>
+let n=3,tiles,moves=0;const P=document.getElementById('pz');
+function solved(){return tiles.every((v,i)=>v===(i+1)%(n*n));}
+function render(){P.style.gridTemplateColumns=`repeat(${n},1fr)`;P.innerHTML='';tiles.forEach((v,i)=>{const d=document.createElement('div');d.className='t'+(v?'':' e');d.textContent=v||'';d.onclick=()=>move(i);P.appendChild(d);});}
+function move(i){const e=tiles.indexOf(0),r=Math.floor(i/n),c=i%n,er=Math.floor(e/n),ec=e%n;if(Math.abs(r-er)+Math.abs(c-ec)!==1)return;
+ [tiles[i],tiles[e]]=[tiles[e],tiles[i]];moves++;document.getElementById('mv').textContent='Jogadas: '+moves;TK.tap();render();
+ if(solved()){TK.win();TK.overlay('🎉 Resolvido!',`Em ${moves} jogadas.`,'Novo puzzle',()=>start(n));}}
+function start(k){n=k;moves=0;document.getElementById('mv').textContent='Jogadas: 0';tiles=[...Array(n*n).keys()].map(i=>(i+1)%(n*n));
+ let e=n*n-1;for(let s=0;s<n*n*30;s++){const r=Math.floor(e/n),c=e%n,nb=[];if(r>0)nb.push(e-n);if(r<n-1)nb.push(e+n);if(c>0)nb.push(e-1);if(c<n-1)nb.push(e+1);const j=nb[TK.rnd(0,nb.length-1)];[tiles[e],tiles[j]]=[tiles[j],tiles[e]];e=j;}
+ if(solved())return start(k);render();}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{TK.tap();start(+b.dataset.n)});start(3);
+</script>
+</body>
+</html>

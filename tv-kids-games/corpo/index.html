@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Quiz do Corpo Humano — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ef5350;--c2:#4a0d14}
+#opts .btn{font-size:20px;text-align:left}#opts .btn.ok{background:#1fb26b;color:#fff}#opts .btn.no{background:#ef9a9a}
+</style>
+</head>
+<body>
+<header><h1>🫀 Corpo Humano</h1><span class="pill" id="pts">⭐ 0/10</span></header>
+<div class="stage"><div style="text-align:center;width:min(92vw,560px)"><div id="emo" style="font-size:72px"></div><div id="q" style="font-size:clamp(20px,5.5vw,28px);font-weight:900;margin:10px 0 18px"></div><div id="opts" style="display:grid;gap:12px"></div><p id="fact" style="font-size:17px;min-height:48px;opacity:.95"></p></div></div>
+<script src="../common.js"></script>
+<script>
+const Q=[['🫀','Que órgão bombeia o sangue para todo o corpo?',['Coração','Estômago','Pulmões'],'O coração bate cerca de 100 mil vezes por dia!'],
+['🫁','Para que servem os pulmões?',['Respirar','Ver','Ouvir'],'Os pulmões levam o oxigénio do ar para o sangue.'],
+['🧠','Que órgão controla todo o corpo e guarda as memórias?',['Cérebro','Fígado','Coração'],'O cérebro funciona como o computador do corpo.'],
+['🦴','Quantos ossos tem um adulto, mais ou menos?',['206','50','1000'],'Os bebés nascem com cerca de 300 ossos, que depois se juntam!'],
+['👁️','Que parte do corpo usamos para ver?',['Olhos','Nariz','Orelhas'],'Os olhos piscam cerca de 15 a 20 vezes por minuto.'],
+['🦷','Quantos dentes de leite tem uma criança?',['20','32','10'],'Depois aparecem os definitivos: 32 nos adultos.'],
+['💪','O que nos ajuda a mexer os ossos?',['Músculos','Cabelo','Unhas'],'Temos mais de 600 músculos!'],
+['👃','Com que sentido sentimos o cheiro das flores?',['Olfato','Tato','Visão'],'O nariz consegue distinguir milhares de cheiros.'],
+['🩸','De que cor é o sangue?',['Vermelho','Azul','Verde'],'O sangue é sempre vermelho; as veias só parecem azuis através da pele.'],
+['🍎','Onde começa a digestão dos alimentos?',['Na boca','No joelho','Nos olhos'],'A saliva começa logo a desfazer a comida.'],
+['🖐️','Qual é o maior órgão do corpo?',['A pele','O nariz','O dedo'],'A pele protege-nos como um casaco.'],
+['😴','Para que serve dormir bem?',['Descansar e crescer','Nada','Ficar com fome'],'Enquanto dormimos o corpo cresce e o cérebro arruma as memórias.']];
+let order,i,pts,lock;
+function start(){order=TK.shuffle([...Q]).slice(0,10);i=0;pts=0;next();}
+function next(){lock=false;const[e,q,opts,f]=order[i];document.getElementById('emo').textContent=e;document.getElementById('q').textContent=q;document.getElementById('fact').textContent='';
+ document.getElementById('pts').textContent=`⭐ ${pts}/10`;const o=document.getElementById('opts');o.innerHTML='';
+ TK.shuffle([...opts]).forEach(a=>{const b=document.createElement('button');b.className='btn';b.textContent=a;b.onclick=()=>pick(a,b,opts[0],f);o.appendChild(b);});TK.speak(q);}
+function pick(a,b,right,f){if(lock)return;lock=true;document.getElementById('fact').textContent='💡 '+f;
+ if(a===right){pts++;b.classList.add('ok');TK.good();}else{b.classList.add('no','shake');TK.bad();[...document.querySelectorAll('#opts .btn')].find(x=>x.textContent===right).classList.add('ok');}
+ document.getElementById('pts').textContent=`⭐ ${pts}/10`;setTimeout(()=>{i++;if(i<order.length)next();else{TK.win();TK.overlay(pts>=7?'🏅 És um génio!':'👏 Boa!',`Acertaste ${pts} de 10.`,'Jogar outra vez',start);}},2200);}
+TK.overlay('🫀 Quiz do Corpo Humano','10 perguntas sobre o nosso corpo. Vamos ver quanto sabes!','Começar',start);
+</script>
+</body>
+</html>

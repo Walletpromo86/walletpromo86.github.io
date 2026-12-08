@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Jogo da Memória — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#7a3fd1;--c2:#2a0f5e}
+#grid{display:grid;gap:10px;padding:10px;width:min(96vw,560px)}
+.card{aspect-ratio:1;border-radius:16px;background:#fff3;display:flex;align-items:center;justify-content:center;font-size:clamp(28px,9vw,54px);cursor:pointer;transition:transform .25s,background .25s;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.card.back{background:linear-gradient(135deg,#ff6b4a,#ffb020);font-size:0}
+.card.done{background:#1fb26b55;transform:scale(.94)}
+</style>
+</head>
+<body>
+<header><h1>🧠 Memória</h1><span class="pill" id="moves">Jogadas: 0</span></header>
+<div class="stage"><div id="grid"></div></div>
+<div style="padding:10px 0 18px;display:flex;gap:10px"><button class="btn" data-n="6">Fácil</button><button class="btn" data-n="8">Médio</button><button class="btn" data-n="10">Difícil</button></div>
+<script src="../common.js"></script>
+<script>
+const EMO=['🐶','🐱','🐰','🦊','🐼','🐸','🦁','🐵','🐯','🐨','🐷','🦄'];
+let first=null,lock=false,moves=0,found=0,pairs=6;
+function start(n){pairs=n;moves=0;found=0;first=null;lock=false;document.getElementById('moves').textContent='Jogadas: 0';
+ const g=document.getElementById('grid');g.innerHTML='';const cols=n<=6?3:4;g.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+ const deck=TK.shuffle(TK.shuffle([...EMO]).slice(0,n).flatMap(e=>[e,e]));
+ deck.forEach(e=>{const c=document.createElement('div');c.className='card back';c.textContent=e;c.onclick=()=>flip(c);g.appendChild(c);});}
+function flip(c){if(lock||!c.classList.contains('back'))return;TK.tap();c.classList.remove('back');c.classList.add('pop');
+ if(!first){first=c;return;}moves++;document.getElementById('moves').textContent='Jogadas: '+moves;
+ if(first.textContent===c.textContent){first.classList.add('done');c.classList.add('done');first=null;found++;TK.good();
+  if(found===pairs){setTimeout(()=>{TK.win();TK.overlay('🎉 Conseguiste!',`Encontraste todos os pares em ${moves} jogadas.`,'Jogar outra vez',()=>start(pairs));},400);}}
+ else{lock=true;const a=first;first=null;setTimeout(()=>{a.classList.add('back');c.classList.add('back');lock=false;},800);}}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{TK.tap();start(+b.dataset.n)});
+start(6);
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+/* Tv Kids Control — jogos próprios (sem anúncios). Estilo comum. */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:manipulation}
+body{background:linear-gradient(160deg,var(--c1,#3a2bd6),var(--c2,#140a45));display:flex;flex-direction:column;align-items:center}
+header{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 12px 6px 110px;min-height:58px}
+header h1{font-size:clamp(17px,4.4vw,28px);margin:0;font-weight:900;white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pill{background:rgba(255,255,255,.18);border-radius:999px;padding:6px 14px;font-weight:800;font-size:16px;white-space:nowrap}
+.btn{border:0;border-radius:18px;padding:14px 22px;font-size:20px;font-weight:900;color:#1b1450;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.25);cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.btn.alt{background:#ff6b4a;color:#fff}
+.stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;position:relative;min-height:0}
+.overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(10,6,40,.72);z-index:50;text-align:center;padding:24px}
+.overlay h2{font-size:clamp(28px,8vw,48px);margin:0}
+.overlay p{font-size:20px;margin:0;opacity:.9;max-width:520px}
+.hidden{display:none!important}
+.confetti{position:fixed;top:-20px;font-size:28px;pointer-events:none;z-index:60;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.pop{animation:pop .3s ease}
+.shake{animation:shake .3s ease}

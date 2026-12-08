@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Jogo do Galo — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#1fb26b;--c2:#0a3d2a}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(90vw,420px);aspect-ratio:1}
+.cell{background:#fff;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:clamp(40px,16vw,90px);cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25)}
+.cell.win{background:#ffe066}
+</style>
+</head>
+<body>
+<header><h1>⭕ Jogo do Galo ❌</h1><span class="pill" id="score">Tu 0 · 0 Robô</span></header>
+<div class="stage"><div id="board"></div></div>
+<p id="msg" style="font-size:22px;font-weight:800;margin:6px 0 20px">A tua vez! És o ❌</p>
+<script src="../common.js"></script>
+<script>
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];let b,over,me=0,bot=0;
+const B=document.getElementById('board'),M=document.getElementById('msg');
+function start(){b=Array(9).fill('');over=false;B.innerHTML='';M.textContent='A tua vez! És o ❌';
+ for(let i=0;i<9;i++){const c=document.createElement('div');c.className='cell';c.onclick=()=>play(i);B.appendChild(c);}}
+function winner(s){for(const l of L)if(s[l[0]]&&s[l[0]]===s[l[1]]&&s[l[1]]===s[l[2]])return l;return null;}
+function draw(){[...B.children].forEach((c,i)=>c.textContent=b[i]);}
+function end(text){over=true;M.textContent=text;document.getElementById('score').textContent=`Tu ${me} · ${bot} Robô`;setTimeout(()=>TK.overlay(text,'','Jogar outra vez',start),900);}
+function check(){const w=winner(b);if(w){w.forEach(i=>B.children[i].classList.add('win'));if(b[w[0]]==='❌'){me++;TK.win();end('🎉 Ganhaste!');}else{bot++;TK.bad();end('🤖 O robô ganhou!');}return true;}
+ if(b.every(x=>x)){end('🤝 Empate!');return true;}return false;}
+function botMove(){ // joga para ganhar, depois para bloquear, senão centro/aleatório (às vezes distrai-se)
+ const free=b.map((v,i)=>v?null:i).filter(i=>i!==null);
+ const tryLine=s=>{for(const i of free){b[i]=s;const w=winner(b);b[i]='';if(w)return i;}return null;};
+ let m=tryLine('⭕');if(m===null&&Math.random()<.85)m=tryLine('❌');if(m===null&&b[4]==='')m=4;if(m===null)m=free[TK.rnd(0,free.length-1)];
+ b[m]='⭕';TK.tone(400,.08);draw();B.children[m].classList.add('pop');check();}
+function play(i){if(over||b[i])return;b[i]='❌';TK.tap();draw();B.children[i].classList.add('pop');if(check())return;M.textContent='O robô está a pensar…';setTimeout(()=>{botMove();if(!over)M.textContent='A tua vez!';},450);}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Caça às Letras — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ec407a;--c2:#5a0f33}
+#ask{font-size:clamp(22px,6vw,32px);font-weight:900}#ask b{font-size:1.6em;color:#ffe066}
+#opts{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:min(90vw,440px);margin:0 auto}
+#opts .btn{font-size:clamp(36px,12vw,64px);padding:14px 0}
+</style>
+</head>
+<body>
+<header><h1>🔤 Letras</h1><span class="pill" id="pts">⭐ 0</span></header>
+<div class="stage"><div style="text-align:center;width:100%"><div id="ask"></div><button class="btn" id="again" style="font-size:16px;padding:8px 14px;margin:8px 0 18px">🔊 Ouvir outra vez</button><div id="opts"></div></div></div><div style="height:16px"></div>
+<script src="../common.js"></script>
+<script>
+const W={A:'Abelha 🐝',B:'Bola ⚽',C:'Casa 🏠',D:'Dado 🎲',E:'Elefante 🐘',F:'Foca 🦭',G:'Gato 🐱',H:'Helicóptero 🚁',I:'Igreja ⛪',J:'Janela 🪟',L:'Leão 🦁',M:'Maçã 🍎',N:'Navio 🚢',O:'Ovo 🥚',P:'Pato 🦆',Q:'Queijo 🧀',R:'Rato 🐭',S:'Sol ☀️',T:'Tartaruga 🐢',U:'Uva 🍇',V:'Vaca 🐄',X:'Xilofone 🎵',Z:'Zebra 🦓'};
+const KEYS=Object.keys(W);let target,pts=0,mode=0;
+function ask(){target=KEYS[TK.rnd(0,KEYS.length-1)];mode=Math.random()<.5?0:1;
+ const word=W[target];document.getElementById('ask').innerHTML=mode?`Com que letra começa<br><b>${word}</b>?`:`Encontra a letra<br><b>${target}</b>`;
+ say();const s=new Set([target]);while(s.size<6)s.add(KEYS[TK.rnd(0,KEYS.length-1)]);
+ const o=document.getElementById('opts');o.innerHTML='';TK.shuffle([...s]).forEach(l=>{const b=document.createElement('button');b.className='btn';b.textContent=l;b.onclick=()=>pick(l,b);o.appendChild(b);});}
+function say(){const word=W[target].split(' ')[0];TK.speak(mode?`Com que letra começa ${word}?`:`Encontra a letra ${target}`);}
+function pick(l,b){if(l===target){pts++;document.getElementById('pts').textContent='⭐ '+pts;TK.good();TK.speak('Muito bem!');if(pts%10===0)TK.confetti();setTimeout(ask,900);}else{TK.bad();b.classList.add('shake');b.style.opacity=.35;}}
+document.getElementById('again').onclick=say;
+TK.overlay('🔤 Caça às Letras','Ouve e toca na letra certa!','Começar',ask);
+</script>
+</body>
+</html>

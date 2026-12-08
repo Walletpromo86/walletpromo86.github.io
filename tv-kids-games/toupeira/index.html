@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Apanha a Toupeira — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#7cb342;--c2:#2e4a12}
+#field{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:min(92vw,460px);aspect-ratio:1}
+.hole{background:radial-gradient(ellipse at 50% 70%,#3e2723 45%,#6d4c41 46%,#8d6e63 70%,transparent 71%);border-radius:50%;position:relative;overflow:hidden;cursor:pointer}
+.mole{position:absolute;left:0;right:0;bottom:-100%;text-align:center;font-size:clamp(40px,15vw,80px);transition:bottom .15s}
+.hole.up .mole{bottom:8%}.hole.hit .mole{filter:grayscale(1)}
+</style>
+</head>
+<body>
+<header><h1>🔨 Toupeiras</h1><span class="pill" id="pts">⭐ 0</span><span class="pill" id="time">⏱ 30</span></header>
+<div class="stage"><div id="field"></div></div><div style="height:16px"></div>
+<script src="../common.js"></script>
+<script>
+const F=document.getElementById('field');let pts=0,time=30,timer,spawn,running=false;
+for(let i=0;i<9;i++){const h=document.createElement('div');h.className='hole';h.innerHTML='<div class="mole">🐹</div>';h.onpointerdown=()=>hit(h);F.appendChild(h);}
+function hit(h){if(!running||!h.classList.contains('up')||h.classList.contains('hit'))return;h.classList.add('hit');pts++;document.getElementById('pts').textContent='⭐ '+pts;TK.good();setTimeout(()=>h.classList.remove('up','hit'),250);}
+function pop(){const hs=[...F.children].filter(h=>!h.classList.contains('up'));if(!hs.length)return;const h=hs[TK.rnd(0,hs.length-1)];
+ h.querySelector('.mole').textContent=Math.random()<.15?'🐰':'🐹';h.classList.add('up');setTimeout(()=>h.classList.remove('up'),Math.max(550,1100-pts*15));}
+function start(){pts=0;time=30;running=true;document.getElementById('pts').textContent='⭐ 0';
+ timer=setInterval(()=>{time--;document.getElementById('time').textContent='⏱ '+time;if(time<=0)end();},1000);
+ (function loop(){if(!running)return;pop();spawn=setTimeout(loop,Math.max(380,800-pts*12));})();}
+function end(){running=false;clearInterval(timer);clearTimeout(spawn);const b=TK.best('toupeira',pts);TK.win();TK.overlay('⏰ Acabou o tempo!',`Apanhaste ${pts} toupeiras. Recorde: ${b}`,'Jogar outra vez',start);}
+TK.overlay('🔨 Apanha a Toupeira','Toca nas toupeiras quando saírem da toca. Tens 30 segundos!','Começar',start);
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Faz a Pizza — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ff7043;--c2:#5a1d0b}
+#pz{width:min(78vw,340px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#e53935 0 62%,#ffcc80 63% 74%,#d7a35a 75%);position:relative;box-shadow:0 8px 0 rgba(0,0,0,.25)}
+#top span{position:absolute;font-size:clamp(22px,7vw,34px);transform:translate(-50%,-50%)}
+#ing{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}.ig{font-size:34px;background:#fff3;border-radius:16px;padding:6px 10px;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>🍕 Pizzaria</h1><span class="pill" id="pts">🍕 0</span></header>
+<div id="order" style="font-size:20px;font-weight:800;text-align:center;padding:0 10px"></div>
+<div class="stage"><div id="pz"><div id="top"></div></div></div>
+<div id="ing"></div><div style="display:flex;gap:10px;justify-content:center;padding:0 0 16px"><button class="btn" id="reset">🔄 Recomeçar</button><button class="btn alt" id="serve">🛎️ Servir</button></div>
+<script src="../common.js"></script>
+<script>
+const ING=[['🧀','queijo'],['🍅','tomate'],['🍄','cogumelos'],['🫒','azeitonas'],['🌽','milho'],['🍍','ananás'],['🌶️','pimento'],['🥓','fiambre']];
+let want,have,pts=0;
+function newOrder(){want={};TK.shuffle([...ING]).slice(0,TK.rnd(2,3)).forEach(([e,n])=>want[e]=TK.rnd(2,4));have={};document.getElementById('top').innerHTML='';
+ const txt=Object.entries(want).map(([e,k])=>`${k} ${e}`).join('  ');document.getElementById('order').innerHTML='🧑‍🍳 Pedido: '+txt;
+ TK.speak('Quero uma pizza com '+Object.entries(want).map(([e,k])=>`${k} de ${ING.find(i=>i[0]===e)[1]}`).join(', '));}
+const I=document.getElementById('ing');ING.forEach(([e])=>{const b=document.createElement('div');b.className='ig';b.textContent=e;b.onclick=()=>add(e);I.appendChild(b);});
+function add(e){have[e]=(have[e]||0)+1;TK.tap();const a=Math.random()*6.28,r=Math.random()*32+4;const s=document.createElement('span');s.textContent=e;s.style.left=(50+Math.cos(a)*r)+'%';s.style.top=(50+Math.sin(a)*r)+'%';s.className='pop';document.getElementById('top').appendChild(s);}
+document.getElementById('reset').onclick=()=>{have={};document.getElementById('top').innerHTML='';TK.bad();};
+document.getElementById('serve').onclick=()=>{const keys=new Set([...Object.keys(want),...Object.keys(have)]);const ok=[...keys].every(k=>(want[k]||0)===(have[k]||0));
+ if(ok){pts++;document.getElementById('pts').textContent='🍕 '+pts;TK.win();TK.speak('Delicioso! Obrigado!');setTimeout(newOrder,1600);}
+ else{TK.bad();document.getElementById('pz').classList.add('shake');setTimeout(()=>document.getElementById('pz').classList.remove('shake'),400);TK.speak('Hum, não é bem isto. Vê o pedido outra vez.');}};
+TK.overlay('🍕 Faz a Pizza','Lê (ou ouve) o pedido e põe os ingredientes certos. Depois carrega em Servir!','Abrir a pizzaria',newOrder);
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Passarinho Voador — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#4fc3f7;--c2:#01579b}
+#cv{border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.25);touch-action:none;background:linear-gradient(#81d4fa,#e1f5fe)}
+</style>
+</head>
+<body>
+<header><h1>🐦 Voa!</h1><span class="pill" id="sc">0</span><span class="pill" id="best">🏆 0</span></header>
+<div class="stage"><canvas id="cv"></canvas></div><div style="height:12px"></div>
+<script src="../common.js"></script>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');let W,H,bird,pipes,sc,run=false,t=0,raf;
+function fit(){W=cv.width=Math.min(innerWidth*.94,520);H=cv.height=Math.min(innerHeight-120,760);}
+function start(){fit();bird={y:H/2,v:0};pipes=[];sc=0;t=0;run=true;upd();cancelAnimationFrame(raf);loop();}
+function upd(){document.getElementById('sc').textContent=sc;document.getElementById('best').textContent='🏆 '+TK.best('voo');}
+function flap(){if(!run)return;bird.v=-H*0.012;TK.tone(700,.05,'triangle',.08);}
+function loop(){t++;bird.v+=H*0.00055;bird.y+=bird.v;const gap=H*0.3,sp=W*0.006+Math.min(sc*0.05,2);
+ if(t%Math.round(W/sp/2.2)===1)pipes.push({x:W,top:TK.rnd(H*.12,H*.88-gap),done:false});
+ pipes.forEach(p=>p.x-=sp);pipes=pipes.filter(p=>p.x>-80);
+ x.clearRect(0,0,W,H);x.font='40px serif';x.fillText('☁️',(W-(t*0.5)%(W+60)),60);x.fillText('☁️',(W-(t*0.3+200)%(W+60)),130);
+ const bx=W*0.25,r=18;let hit=bird.y<r||bird.y>H-r;
+ pipes.forEach(p=>{x.fillStyle='#43a047';x.beginPath();x.roundRect(p.x,-10,60,p.top+10,10);x.fill();x.beginPath();x.roundRect(p.x,p.top+gap,60,H,10);x.fill();
+  if(bx+r>p.x&&bx-r<p.x+60&&(bird.y-r<p.top||bird.y+r>p.top+gap))hit=true;if(!p.done&&p.x+60<bx){p.done=true;sc++;TK.good();upd();}});
+ x.font='40px serif';x.textAlign='center';x.textBaseline='middle';x.save();x.translate(bx,bird.y);x.rotate(Math.max(-.5,Math.min(.8,bird.v/12)));x.scale(-1,1);x.fillText('🐦',0,0);x.restore();
+ if(hit){run=false;TK.bad();TK.best('voo',sc);upd();TK.overlay('💥 Ups!',`Passaste ${sc} canos.`,'Voar outra vez',start);return;}raf=requestAnimationFrame(loop);}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();flap();});addEventListener('keydown',e=>{if(e.code==='Space')flap();});
+fit();upd();TK.overlay('🐦 Passarinho Voador','Toca no ecrã para voar e passa entre os canos!','Voar',start);
+</script>
+</body>
+</html>

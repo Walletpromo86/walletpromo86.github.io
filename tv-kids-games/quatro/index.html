@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>4 em Linha — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#e53935;--c2:#4a0b0b}
+#bd{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:#1565c0;padding:8px;border-radius:18px;width:min(94vw,520px);box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.h{aspect-ratio:1;border-radius:50%;background:#0d2b5e;display:flex;align-items:center;justify-content:center;font-size:clamp(22px,8vw,52px);cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>🔴 4 em Linha 🟡</h1><span class="pill" id="score">Tu 0 · 0 Robô</span></header>
+<div class="stage"><div id="bd"></div></div><p id="msg" style="font-size:20px;font-weight:800;margin:6px 0 18px">És o 🔴. Toca numa coluna!</p>
+<script src="../common.js"></script>
+<script>
+const R=6,C=7;let g,over,me=0,bot=0,busy=false;const B=document.getElementById('bd'),M=document.getElementById('msg');
+function start(){g=Array.from({length:R},()=>Array(C).fill(0));over=false;busy=false;M.textContent='És o 🔴. Toca numa coluna!';render();}
+function render(){B.innerHTML='';for(let r=0;r<R;r++)for(let c=0;c<C;c++){const d=document.createElement('div');d.className='h';d.textContent=g[r][c]===1?'🔴':g[r][c]===2?'🟡':'';d.onclick=()=>play(c);B.appendChild(d);}}
+function drop(c,p){for(let r=R-1;r>=0;r--)if(!g[r][c]){g[r][c]=p;return r;}return -1;}
+function wins(p){const d=[[0,1],[1,0],[1,1],[1,-1]];for(let r=0;r<R;r++)for(let c=0;c<C;c++)for(const[dr,dc]of d){let k=0;while(k<4){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=R||cc<0||cc>=C||g[rr][cc]!==p)break;k++;}if(k===4)return true;}return false;}
+function full(){return g[0].every(v=>v);}
+function end(t){over=true;M.textContent=t;document.getElementById('score').textContent=`Tu ${me} · ${bot} Robô`;setTimeout(()=>TK.overlay(t,'','Jogar outra vez',start),900);}
+function botCol(){const ok=[...Array(C).keys()].filter(c=>!g[0][c]);
+ for(const p of[2,1])for(const c of ok){const r=drop(c,p);const w=wins(p);g[r][c]=0;if(w&&(p===2||Math.random()<.8))return c;}
+ const pref=[3,2,4,1,5,0,6].filter(c=>ok.includes(c));return Math.random()<.6?pref[0]:ok[TK.rnd(0,ok.length-1)];}
+function play(c){if(over||busy||g[0][c])return;drop(c,1);TK.tap();render();if(wins(1)){me++;TK.win();return end('🎉 Ganhaste!');}if(full())return end('🤝 Empate!');
+ busy=true;M.textContent='O robô está a pensar…';setTimeout(()=>{drop(botCol(),2);TK.tone(380,.08);render();busy=false;if(wins(2)){bot++;TK.bad();return end('🤖 O robô ganhou!');}if(full())return end('🤝 Empate!');M.textContent='A tua vez!';},500);}
+start();
+</script>
+</body>
+</html>

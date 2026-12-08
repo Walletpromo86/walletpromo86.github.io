@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pintar e Desenhar — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ff7eb6;--c2:#5b1a6b}
+#cv{background:#fff;border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.25);touch-action:none;width:96vw;height:100%;max-height:calc(100vh - 190px)}
+#tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px 8px 16px}
+.sw{width:40px;height:40px;border-radius:50%;border:3px solid #fff;cursor:pointer}
+.sw.on{transform:scale(1.25);box-shadow:0 0 0 3px #000}
+.sz{background:#fff3;border-radius:12px;padding:6px 12px;font-weight:900;cursor:pointer}
+.sz.on{background:#fff;color:#5b1a6b}
+</style>
+</head>
+<body>
+<header><h1>🎨 Pintar</h1><button class="btn" id="clear" style="padding:8px 16px;font-size:16px">🗑️ Limpar</button><button class="btn" id="save" style="padding:8px 16px;font-size:16px">💾 Guardar</button></header>
+<div class="stage"><canvas id="cv"></canvas></div>
+<div id="tools"></div>
+<script src="../common.js"></script>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const COLORS=['#000000','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ec407a','#795548','#ffffff'];
+let color='#e53935',size=10,stamp=null,drawing=false,last=null;
+function fit(){const r=cv.getBoundingClientRect(),img=cv.width?x.getImageData(0,0,cv.width,cv.height):null;cv.width=r.width;cv.height=r.height;x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);if(img)x.putImageData(img,0,0);}
+window.addEventListener('resize',fit);setTimeout(fit,50);
+const t=document.getElementById('tools');
+COLORS.forEach(c=>{const s=document.createElement('div');s.className='sw'+(c===color?' on':'');s.style.background=c;s.onclick=()=>{color=c;stamp=null;sel();s.classList.add('on');TK.tap();};t.appendChild(s);});
+[['✏️',5],['🖌️',12],['🖍️',24]].forEach(([e,n])=>{const s=document.createElement('div');s.className='sz'+(n===12?' on':'');s.textContent=e;s.onclick=()=>{size=n;stamp=null;document.querySelectorAll('.sz').forEach(z=>z.classList.remove('on'));s.classList.add('on');TK.tap();};t.appendChild(s);});
+['⭐','❤️','🌸','🦋','☀️','🐱'].forEach(e=>{const s=document.createElement('div');s.className='sz';s.textContent=e;s.onclick=()=>{stamp=e;sel();s.classList.add('on');TK.tap();};t.appendChild(s);});
+function sel(){document.querySelectorAll('.sw,.sz').forEach(z=>z.classList.remove('on'));}
+function pos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const p=pos(e);
+ if(stamp){x.font=(size*4+20)+'px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(stamp,p.x,p.y);TK.tap();return;}
+ drawing=true;last=p;x.fillStyle=color;x.beginPath();x.arc(p.x,p.y,size/2,0,7);x.fill();});
+cv.addEventListener('pointermove',e=>{if(!drawing)return;const p=pos(e);x.strokeStyle=color;x.lineWidth=size;x.lineCap='round';x.beginPath();x.moveTo(last.x,last.y);x.lineTo(p.x,p.y);x.stroke();last=p;});
+['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>drawing=false));
+document.getElementById('clear').onclick=()=>{x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);TK.bad();};
+document.getElementById('save').onclick=()=>{try{localStorage.setItem('tk-desenho',cv.toDataURL('image/png'));TK.good();TK.confetti(15);}catch(e){}};
+setTimeout(()=>{try{const d=localStorage.getItem('tk-desenho');if(d){const i=new Image();i.onload=()=>x.drawImage(i,0,0);i.src=d;}}catch(e){}},120);
+</script>
+</body>
+</html>

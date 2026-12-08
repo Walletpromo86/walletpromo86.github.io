@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>2048 — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#f2b179;--c2:#5c3b1e}
+#g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#bbada0;padding:8px;border-radius:16px;width:min(92vw,460px);aspect-ratio:1;touch-action:none}
+.c{border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:clamp(20px,8vw,44px);color:#776e65;background:#cdc1b4}
+</style>
+</head>
+<body>
+<header><h1>2048</h1><span class="pill" id="sc">0</span><span class="pill" id="best">🏆 0</span></header>
+<div class="stage"><div id="g"></div></div><div style="padding:8px 0 16px"><button class="btn" id="new">Novo jogo</button></div>
+<script src="../common.js"></script>
+<script>
+const COL={2:'#eee4da',4:'#ede0c8',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#edc22e'};
+let b,sc,won;const G=document.getElementById('g');
+function add(){const e=[];b.forEach((v,i)=>!v&&e.push(i));if(e.length)b[e[TK.rnd(0,e.length-1)]]=Math.random()<.9?2:4;}
+function render(){G.innerHTML='';b.forEach(v=>{const d=document.createElement('div');d.className='c';if(v){d.textContent=v;d.style.background=COL[v]||'#3c3a32';if(v>4)d.style.color='#fff';if(v>=1024)d.style.fontSize='clamp(16px,6vw,34px)';}G.appendChild(d);});
+ document.getElementById('sc').textContent=sc;document.getElementById('best').textContent='🏆 '+TK.best('2048',sc);}
+function slide(row){const a=row.filter(v=>v);for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;sc+=a[i];if(a[i]===2048&&!won){won=true;setTimeout(()=>{TK.win();TK.overlay('🏆 2048!','Conseguiste! Podes continuar a jogar.','Continuar');},200);}a.splice(i+1,1);}while(a.length<4)a.push(0);return a;}
+function move(d){const old=b.join();for(let k=0;k<4;k++){let idx=[0,1,2,3].map(j=>d==='l'?k*4+j:d==='r'?k*4+3-j:d==='u'?j*4+k:(3-j)*4+k);const r=slide(idx.map(i=>b[i]));idx.forEach((i,j)=>b[i]=r[j]);}
+ if(b.join()!==old){add();TK.tap();render();if(!canMove()){TK.bad();TK.overlay('Fim do jogo','Pontuação: '+sc,'Novo jogo',start);}}}
+function canMove(){if(b.includes(0))return true;for(let i=0;i<16;i++){if(i%4<3&&b[i]===b[i+1])return true;if(i<12&&b[i]===b[i+4])return true;}return false;}
+function start(){b=Array(16).fill(0);sc=0;won=false;add();add();render();}
+let sx,sy;G.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});G.addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'));});
+addEventListener('keydown',e=>{const m={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'}[e.key];if(m)move(m);});
+document.getElementById('new').onclick=start;start();
+</script>
+</body>
+</html>

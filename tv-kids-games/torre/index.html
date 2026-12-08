@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Torre de Blocos — Tv Kids Control</title>
+<link rel="stylesheet" href="../common.css">
+<style>:root{--c1:#ab47bc;--c2:#311b45}
+#cv{border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.25);touch-action:none;background:linear-gradient(#1a237e,#7e57c2)}
+</style>
+</head>
+<body>
+<header><h1>🏗️ Torre</h1><span class="pill" id="sc">0</span><span class="pill" id="best">🏆 0</span></header>
+<div class="stage"><canvas id="cv"></canvas></div><p style="margin:6px 0 16px;font-weight:800">Toca para largar o bloco!</p>
+<script src="../common.js"></script>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');let W,H,stack,cur,dir,sc,run=false,raf,cam;const BH=34;
+const C=['#ef5350','#ffa726','#ffee58','#66bb6a','#42a5f5','#ab47bc','#ec407a'];
+function fit(){W=cv.width=Math.min(innerWidth*.94,520);H=cv.height=Math.min(innerHeight-130,760);}
+function start(){fit();stack=[{x:W/2-80,w:160}];sc=0;cam=0;newBlock();run=true;upd();cancelAnimationFrame(raf);loop();}
+function newBlock(){const top=stack[stack.length-1];cur={x:-top.w,w:top.w};dir=1;}
+function upd(){document.getElementById('sc').textContent=sc;document.getElementById('best').textContent='🏆 '+TK.best('torre');}
+function drop(){if(!run)return;const top=stack[stack.length-1];const l=Math.max(cur.x,top.x),r=Math.min(cur.x+cur.w,top.x+top.w);
+ if(r-l<=4){run=false;TK.bad();TK.best('torre',sc);upd();TK.overlay('🏚️ Caiu!',`A tua torre tinha ${sc} blocos.`,'Construir outra',start);return;}
+ const perfect=Math.abs(cur.x-top.x)<6;stack.push(perfect?{x:top.x,w:top.w}:{x:l,w:r-l});sc++;perfect?TK.good():TK.tap();if(perfect&&sc%5===0)TK.confetti(12);upd();newBlock();}
+function loop(){const sp=2.4+Math.min(sc*.18,6);cur.x+=sp*dir;if(cur.x+cur.w>W+20)dir=-1;if(cur.x<-20)dir=1;
+ const targetCam=Math.max(0,(stack.length+1)*BH-H*.6);cam+=(targetCam-cam)*.1;x.clearRect(0,0,W,H);
+ stack.forEach((b,i)=>{x.fillStyle=C[i%C.length];x.beginPath();x.roundRect(b.x,H-(i+1)*BH+cam,b.w,BH-3,8);x.fill();});
+ x.fillStyle=C[stack.length%C.length];x.beginPath();x.roundRect(cur.x,H-(stack.length+1)*BH+cam,cur.w,BH-3,8);x.fill();
+ if(run)raf=requestAnimationFrame(loop);}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();drop();});addEventListener('keydown',e=>{if(e.code==='Space')drop();});
+fit();upd();TK.overlay('🏗️ Torre de Blocos','Larga cada bloco em cima do outro. Se acertares em cheio, o bloco não encolhe!','Começar',start);
+</script>
+</body>
+</html>

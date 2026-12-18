@@ -18,6 +18,8 @@ export const WORLDS = {
   obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 60 },
   tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 60 },
   race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0 },
+  hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0 },
+  build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0 },
 };
 
 /* ---------------- Praça (lobby) ---------------- */
@@ -31,11 +33,12 @@ export function buildLobby(scene, onPortal, onShop) {
   // vedação à volta
   [[0, 31.5, 64, 1], [0, -31.5, 64, 1], [31.5, 0, 1, 64], [-31.5, 0, 1, 64]].forEach(([x, z, sx, sz]) => w.block(x, 0.6, z, sx, 1.2, sz, '#8d6e63'));
   // árvores e bancos
-  [[-24, -24], [24, -24], [-24, 8], [24, 8], [-12, -26], [12, -26], [-27, -10], [27, -10], [-8, 27], [8, 27]].forEach(([x, z]) => w.tree(x, z));
+  [[-24, -24], [24, -24], [-24, 8], [24, 8], [-12, -26], [12, -26], [-27, -10], [27, -10], [-6, 28], [6, 28], [-18, 28], [18, 28]].forEach(([x, z]) => w.tree(x, z));
   [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach(([x, z]) => { w.block(x, 0.35, z, 2.4, 0.2, 0.8, '#8d6e63'); w.deco(x, 0.15, z, 0.2, 0.3, 0.6, '#5d4037'); });
   // portais para os mundos
   const portals = [
-    { id: 'obby', x: -16, color: '#ff7043' }, { id: 'tower', x: 0, color: '#ab47bc' }, { id: 'race', x: 16, color: '#26a69a' },
+    { id: 'obby', x: -24, color: '#ff7043' }, { id: 'tower', x: -12, color: '#ab47bc' }, { id: 'race', x: 0, color: '#26a69a' },
+    { id: 'hide', x: 12, color: '#ffa000' }, { id: 'build', x: 24, color: '#1e88e5' },
   ];
   portals.forEach((pt) => {
     const z = 22;
@@ -123,5 +126,52 @@ export function buildRace(scene) {
   w.lava(-3, 0.4, z - 8, 6, 0.8, 1, { axis: 'x', amp: 3, speed: 2 }); w.lava(3, 0.4, z - 4, 6, 0.8, 1, { axis: 'x', amp: 3, speed: 2, phase: Math.PI });
   track(8, P.green); w.finish(0, 0, z - 4);
   w.stages = 1;
+  return w;
+}
+
+/* ---------------- Esconde-Esconde ---------------- */
+export function buildHide(scene) {
+  const w = new World(scene); w.id = 'hide'; w.hide = true; w.killY = -10;
+  w.block(0, -0.5, 0, 56, 1, 56, '#8bc34a');
+  [[0, 27.5, 56, 1], [0, -27.5, 56, 1], [27.5, 0, 1, 56], [-27.5, 0, 1, 56]].forEach(([x, z, sx, sz]) => w.block(x, 1, z, sx, 2, sz, '#8d6e63'));
+  w.spawn.set(0, 0, -22);
+  const spots = [];
+  // casinhas com porta (escondem-se lá dentro)
+  const house = (x, z, col, roof) => {
+    w.block(x, 1.5, z + 2.4, 5, 3, 0.4, col); w.block(x - 2.3, 1.5, z, 0.4, 3, 5.2, col); w.block(x + 2.3, 1.5, z, 0.4, 3, 5.2, col);
+    w.block(x - 1.6, 1.5, z - 2.4, 1.8, 3, 0.4, col); w.block(x + 1.6, 1.5, z - 2.4, 1.8, 3, 0.4, col); w.block(x, 2.6, z - 2.4, 1.4, 0.8, 0.4, col);
+    w.block(x, 3.2, z, 5.6, 0.4, 5.6, roof); spots.push(new THREE.Vector3(x + 1.2, 0, z + 1.2), new THREE.Vector3(x - 1.2, 0, z + 1.4));
+  };
+  house(-16, 12, '#ffcc80', '#d84315'); house(16, 12, '#b3e5fc', '#1565c0'); house(-14, -6, '#f8bbd0', '#ad1457'); house(15, -8, '#dcedc8', '#2e7d32');
+  // arbustos (dá para entrar neles) e caixas
+  const bush = (x, z) => { w.deco(x, 0.8, z, 2.2, 1.6, 2.2, '#2e7d32'); w.deco(x, 1.7, z, 1.6, 0.5, 1.6, '#388e3c'); spots.push(new THREE.Vector3(x, 0, z)); };
+  [[-6, 6], [6, 18], [-22, 0], [22, 2], [0, 22], [-4, -12], [8, -18], [-20, 22], [21, -20]].forEach(([x, z]) => bush(x, z));
+  const crates = (x, z) => { w.block(x, 0.6, z, 1.2, 1.2, 1.2, '#a1887f'); w.block(x + 1.25, 0.6, z, 1.2, 1.2, 1.2, '#8d6e63'); w.block(x + 0.6, 1.8, z, 1.2, 1.2, 1.2, '#a1887f'); spots.push(new THREE.Vector3(x + 0.6, 0, z + 1.3)); };
+  [[3, 4], [-10, 20], [10, -2], [-22, -18]].forEach(([x, z]) => crates(x, z));
+  // muros e árvores
+  [[0, 10, 8, 0.6], [-8, -18, 0.6, 7], [18, 22, 7, 0.6]].forEach(([x, z, sx, sz]) => { w.block(x, 1, z, sx, 2, sz, '#bdbdbd'); spots.push(new THREE.Vector3(x + (sx < 1 ? 0.9 : 0), 0, z + (sz < 1 ? 0.9 : 0))); });
+  [[-24, 12], [24, -4], [4, -24], [-2, 15], [12, 25]].forEach(([x, z]) => { w.tree(x, z); spots.push(new THREE.Vector3(x + 0.9, 0, z + 0.9)); });
+  // escorrega no meio
+  w.block(0, 1, 0, 2, 2, 2, '#ff7043'); w.block(0, 0.5, 2.2, 2, 1, 2.4, '#ffca28');
+  w.spots = spots;
+  return w;
+}
+
+/* ---------------- Construção ---------------- */
+export const BUILD_COLORS = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#ab47bc', '#f48fb1', '#fafafa', '#8d6e63', '#212121'];
+export function buildBuild(scene) {
+  const w = new World(scene); w.id = 'build'; w.build = true; w.killY = -10;
+  w.block(0.5, -0.5, 0.5, 41, 1, 41, '#9ccc65');
+  w.deco(0.5, -1.5, 0.5, 47, 1, 47, '#4fc3f7');
+  w.spawn.set(0.5, 0, -14.5);
+  const sign = textSprite('🧱 Constrói o que quiseres!'); sign.position.set(0.5, 6, 21); w.group.add(sign);
+  w.placed = new Map(); // "x,y,z" -> solid
+  w.place = (x, y, z, color, mine = true) => {
+    const k = `${x},${y},${z}`; if (w.placed.has(k)) return null;
+    const s = w.block(x, y + 0.5, z, 1, 1, 1, color); s.cell = { x, y, z, c: color }; s.mine = mine; w.placed.set(k, s); return s;
+  };
+  w.remove = (s) => { w.placed.delete(`${s.cell.x},${s.cell.y},${s.cell.z}`); w.solids.splice(w.solids.indexOf(s), 1); w.group.remove(s.m); s.m.geometry.dispose(); };
+  w.topAt = (x, z) => { let y = 0; for (const s of w.placed.values()) if (s.cell.x === x && s.cell.z === z) y = Math.max(y, s.cell.y + 1); return y; };
+  w.wander = [[-17, -17, 18, 18]];
   return w;
 }

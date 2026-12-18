@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from './avatar.js';
 import { Body, HH } from './engine.js';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace } from './worlds.js';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, BUILD_COLORS } from './worlds.js';
 import { Bot, NAMES } from './bots.js';
 import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, SKINS, CLOTH } from './items.js';
 
@@ -53,6 +53,7 @@ const ctx = {
   chat: (name, text, kind) => addChat(name, text, kind),
   onBotLeave: (b) => { bots = bots.filter((x) => x !== b); sysMsg(`${b.name} saiu do jogo`); updServer(); if (world?.id === 'lobby' || !b.finished) scheduleJoin(); },
   onBotFinish: (b) => onBotFinish(b),
+  botBuild: (b) => botBuild(b),
 };
 
 /* ================= chat ================= */
@@ -68,7 +69,7 @@ const sysMsg = (t) => addChat('', t, 'sys');
 let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 
 /* ================= jogadores simulados ================= */
-const BOT_COUNT = { lobby: 8, obby: 5, tower: 4, race: 5 };
+const BOT_COUNT = { lobby: 8, obby: 5, tower: 4, race: 5, hide: 5, build: 4 };
 function freeName() {
   const used = new Set(bots.map((b) => b.name));
   const fr = save.friends.filter((n) => !used.has(n));
@@ -98,7 +99,7 @@ function updServer() { $('server').textContent = `👥 ${bots.length + 1}`; }
 /* ================= mundos ================= */
 function clearWorld() {
   clearTimeout(joinTimer); bots.forEach((b) => b.avatar.dispose()); bots = [];
-  if (world) world.dispose(); world = null; raceState = null; $('count').classList.add('hidden');
+  if (world) world.dispose(); world = null; raceState = null; hideState = null; $('count').classList.add('hidden'); show('buildBar', false); ghost.visible = false;
 }
 function loadWorld(id, fromPortal) {
   closePanels(); show('hud', false);
@@ -109,13 +110,13 @@ function loadWorld(id, fromPortal) {
   setTimeout(() => { $('loadSub').textContent = `Servidor #${serverId} · ${BOT_COUNT[id] + 1}/${BOT_COUNT[id] + 4} jogadores`; }, 600);
   setTimeout(() => {
     clearWorld();
-    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : id === 'obby' ? buildObby(scene) : id === 'tower' ? buildTower(scene) : buildRace(scene);
+    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild })[id](scene);
     scene.background = new THREE.Color(WORLDS[id].sky); scene.fog = new THREE.Fog(WORLDS[id].sky, 70, 200);
-    const sp = world.spawn.clone(); if (fromPortal && id === 'lobby') { sp.set(WORLDS[fromPortal] ? world.points[['obby', 'tower', 'race'].indexOf(fromPortal)].x : 0, 0, 17); }
+    const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 17);
     me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
     me.avatar.buildPet(scene);
     for (let i = 0; i < BOT_COUNT[id]; i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
-    if (!world.race && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
+    if (!world.race && !world.hide && !world.build && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
         const k = Math.min(world.checkpoints.length - 1, 0 | Math.random() * world.checkpoints.length); const c = world.checkpoints[k];
         if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
     mode = 'play'; lobbyAge = 0; worldStart = performance.now();
@@ -123,8 +124,10 @@ function loadWorld(id, fromPortal) {
     $('bHome').classList.toggle('hidden', id === 'lobby'); $('bShop').classList.toggle('hidden', id !== 'lobby');
     L.classList.add('hidden'); show('hud', true); updCoins(); updServer();
     sysMsg(`Entraste no servidor #${serverId}`);
-    if (world.race) startRace(); else scheduleJoin();
-    if (id !== 'lobby' && !world.race) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
+    if (world.race) startRace(); else if (world.hide) startHide(); else scheduleJoin();
+    if (world.build) startBuild();
+    if (id === 'lobby') setTimeout(dailyPrize, 3500);
+    if (id !== 'lobby' && !world.race && !world.hide && !world.build) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
     if (id === 'lobby') setTimeout(() => { const b = bots[0]; if (b) b.say(`olá ${save.name}! 👋`, ctx); }, 2500);
   }, 1300);
 }
@@ -154,6 +157,90 @@ function raceTick(dt) {
   }
 }
 
+/* ---- esconde-esconde ---- */
+let hideState = null;
+function startHide() {
+  const spots = [...world.spots].sort(() => Math.random() - 0.5);
+  bots.forEach((b, i) => { b.spot = spots[i % spots.length]; b.hiding = false; b.found = false; b.body.teleport(world.spawn.clone().add(new THREE.Vector3((i - 2) * 1.5, 0, 2))); });
+  me.body.teleport(world.spawn.clone()); camYaw = Math.PI; // de costas para o mapa enquanto conta
+  hideState = { phase: 'count', t: 10.5, found: 0, total: bots.length, left: 120 };
+  setTimeout(() => bots[0]?.say('conta até 10! 🙈', ctx), 600);
+}
+function hideTick(dt) {
+  const h = hideState; if (!h) return; const c = $('count');
+  if (h.phase === 'count') {
+    h.t -= dt; const n = Math.ceil(h.t - 0.5); c.classList.remove('hidden'); const txt = n > 0 ? `🙈 ${n}` : 'Vou procurar!';
+    if (c.textContent !== txt) { c.textContent = txt; c.style.fontSize = n > 0 ? '90px' : '52px'; tone(n > 0 ? 500 : 900, 0.12, 'triangle', 0.07); }
+    if (h.t <= 0.3) { h.phase = 'seek'; setTimeout(() => { c.classList.add('hidden'); c.style.fontSize = ''; }, 700); bots.forEach((b) => { if (!b.hiding) { b.body.teleport(new THREE.Vector3(b.spot.x, 0, b.spot.z)); b.hiding = true; b.avatar.emote('sit'); if (b.avatar.tag) b.avatar.tag.visible = false; } }); toast('Encontra toda a gente! 🔍', 2000); }
+    return;
+  }
+  if (h.phase !== 'seek') return;
+  h.left -= dt;
+  $('where').textContent = `🔍 ${h.found}/${h.total} · ${fmt(Math.max(0, h.left))}`;
+  for (const b of bots) if (b.hiding && !b.found && Math.hypot(b.body.p.x - me.body.p.x, b.body.p.z - me.body.p.z) < 2.3) {
+    b.reveal(ctx); h.found++; save.coins += 10; store(); updCoins(); sfx.coin(); toast(`Encontraste ${b.name}! +10 🪙`);
+  }
+  if (h.found >= h.total || h.left <= 0) endHide();
+}
+function endHide() {
+  const h = hideState; h.phase = 'end'; const all = h.found >= h.total; if (all) { save.coins += 25; store(); updCoins(); sfx.win(); }
+  bots.filter((b) => !b.found).forEach((b, i) => setTimeout(() => { b.reveal(ctx); b.say(rnd(['estava aqui! 😂', 'não me encontraste 😎', 'ganhei!']), ctx); }, 500 + i * 700));
+  setTimeout(() => modal(`<h3>${all ? '🎉 Encontraste toda a gente!' : '⏰ Acabou o tempo!'}</h3><p>Encontraste <b>${h.found} de ${h.total}</b> jogadores.</p><p style="font-size:22px;font-weight:900;color:#f57f17">+${h.found * 10 + (all ? 25 : 0)} 🪙</p>
+    <div class="row"><button class="btn y" id="mAgain">Outra vez</button><button class="btn" id="mHome">🏠 Praça</button></div>`, () => {
+      $('mAgain').onclick = () => { closeModal(); loadWorld('hide'); };
+      $('mHome').onclick = () => { closeModal(); loadWorld('lobby', 'hide'); };
+    }), 1800);
+}
+
+/* ---- construção ---- */
+const BUILD_KEY = SAVE_KEY + '-build';
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+ghost.visible = false; scene.add(ghost);
+let buildColor = BUILD_COLORS[0];
+function startBuild() {
+  let saved = []; try { saved = JSON.parse(localStorage.getItem(BUILD_KEY) || '[]'); } catch (e) {}
+  saved.forEach((c) => world.place(c.x, c.y, c.z, c.c, true));
+  const bar = $('buildBar');
+  bar.innerHTML = BUILD_COLORS.map((c) => `<button class="sw ${c === buildColor ? 'sel' : ''}" style="background:${c}" data-bc="${c}"></button>`).join('') +
+    '<button class="btn y" id="bPlace">🧱 Pôr</button><button class="btn g" id="bRemove">✖ Tirar</button>';
+  bar.querySelectorAll('[data-bc]').forEach((b) => b.onclick = () => { buildColor = b.dataset.bc; bar.querySelectorAll('[data-bc]').forEach((x) => x.classList.toggle('sel', x === b)); ghost.material.color.set(buildColor); sfx.pop(); });
+  $('bPlace').onclick = placeBlock; $('bRemove').onclick = removeBlock;
+  ghost.material.color.set(buildColor); ghost.visible = true; show('buildBar', true);
+  toast(saved.length ? `A tua construção (${saved.length} blocos) está guardada 🧱` : 'Escolhe uma cor e carrega em 🧱 Pôr', 2400);
+}
+function targetCell() { const B = me.body; const x = Math.round(B.p.x + Math.sin(B.face) * 1.35), z = Math.round(B.p.z + Math.cos(B.face) * 1.35); return { x, z, y: world.topAt(x, z) }; }
+function buildTick() {
+  if (!world?.build || mode !== 'play') { ghost.visible = false; return; }
+  const c = targetCell(); ghost.visible = c.y < 40; ghost.position.set(c.x, c.y + 0.5, c.z);
+}
+function saveBuild() { const list = [...world.placed.values()].filter((s) => s.mine).map((s) => s.cell); try { localStorage.setItem(BUILD_KEY, JSON.stringify(list)); } catch (e) {} }
+function placeBlock() {
+  const c = targetCell(); const B = me.body;
+  if (c.y >= 40) return toast('Já está muito alto!');
+  if ([...world.placed.values()].filter((s) => s.mine).length >= 800) return toast('Chegaste ao máximo de 800 blocos');
+  if (Math.abs(B.p.x - c.x) < 0.5 + 0.38 && Math.abs(B.p.z - c.z) < 0.5 + 0.38 && Math.abs(B.p.y - (c.y + 0.5)) < 1.5) return toast('Afasta-te um bocadinho');
+  if (world.place(c.x, c.y, c.z, buildColor, true)) { tone(420 + c.y * 30, 0.06, 'square', 0.05); saveBuild(); }
+}
+function removeBlock() {
+  const c = targetCell(); if (c.y === 0) return toast('Não há blocos aqui');
+  const s = world.placed.get(`${c.x},${c.y - 1},${c.z}`); if (!s) return;
+  world.remove(s); tone(260, 0.08, 'square', 0.05); saveBuild();
+}
+function botBuild(b) {
+  if (!world?.build) return; const bx = Math.round(b.body.p.x + 2), bz = Math.round(b.body.p.z + 2); const col = rnd(BUILD_COLORS);
+  const shapes = [[[0, 0], [0, 0], [0, 0]], [[0, 0], [1, 0], [2, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [0, 0], [1, 0], [1, 0]]];
+  const shape = rnd(shapes); let k = 0;
+  const step = () => { if (!world?.build || k >= shape.length) return; const [dx, dz] = shape[k++]; const x = bx + dx, z = bz + dz; if (Math.abs(x) < 19 && Math.abs(z) < 19) world.place(x, world.topAt(x, z), z, col, false); setTimeout(step, 500); };
+  step(); if (Math.random() < 0.6) b.say(rnd(['olha o que construí!', 'vou fazer uma torre', 'gosto desta cor', 'faz um castelo!']), ctx);
+}
+
+/* ---- prémio diário ---- */
+function dailyPrize() {
+  const today = new Date().toISOString().slice(0, 10); if (save.lastDaily === today || mode !== 'play' || world?.id !== 'lobby') return;
+  save.lastDaily = today; save.streak = (save.streak || 0) + 1; const prize = Math.min(100, 40 + (save.streak - 1) * 10); save.coins += prize; store(); updCoins(); sfx.buy();
+  modal(`<h3>🎁 Prémio diário!</h3><p>Voltaste à Blocolândia — dia ${save.streak} seguido.</p><p style="font-size:26px;font-weight:900;color:#f57f17">+${prize} 🪙</p><div class="row"><button class="btn y" id="dOk">Boa!</button></div>`, () => { $('dOk').onclick = closeModal; });
+}
+
 /* ================= comandos ================= */
 const keys = {}; let joy = { x: 0, y: 0 }, jumpPressed = false;
 addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') { jumpPressed = true; e.preventDefault(); } });
@@ -180,7 +267,7 @@ function playerStep(dt) {
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const s = Math.sin(camYaw), c = Math.cos(camYaw);
   let dir = { x: -ix * c + iz * s, z: ix * s + iz * c };
-  if (mode !== 'play' || (raceState && !raceState.started) || me.finished) dir = { x: 0, z: 0 };
+  if (mode !== 'play' || (raceState && !raceState.started) || me.finished || hideState?.phase === 'count') dir = { x: 0, z: 0 };
   const res = B.step(dt, world, dir, jumpPressed && mode === 'play'); if (B.jumped) sfx.jump();
   jumpPressed = false;
   if (res) { deaths++; sfx.die(); toast(res === 'lava' ? 'Ai, lava! 🔥' : 'Ups!'); B.teleport(me.cpPos); }
@@ -229,7 +316,7 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (world) {
-    lobbyAge += dt; raceTick(dt);
+    lobbyAge += dt; raceTick(dt); hideTick(dt); buildTick();
     const n = Math.ceil(dt / 0.0167);
     for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
   }
@@ -323,7 +410,7 @@ function drawPlayers() {
   $('playersTitle').textContent = `👥 Servidor #${serverId} · ${bots.length + 1} jogadores`;
   const row = (name, color, right, sub = '') => `<div class="pl"><span class="dot" style="background:${color}"></span><span class="n">${esc(name)}<small>${sub}</small></span>${right}</div>`;
   let h = row(save.name + ' (tu)', save.avatar.shirt, '', `🪙 ${save.coins}`);
-  bots.forEach((b) => { const fr = save.friends.includes(b.name); h += row(b.name, b.avatar.cfg.shirt, fr ? '<span style="color:#2e7d32;font-weight:900">⭐ Amigo</span>' : `<button class="btn" data-add="${esc(b.name)}">➕ Amigo</button>`, b.finished ? 'acabou o mundo 🏁' : 'a jogar'); });
+  bots.forEach((b) => { const fr = save.friends.includes(b.name); h += row(b.name, b.avatar.cfg.shirt, fr ? '<span style="color:#2e7d32;font-weight:900">⭐ Amigo</span>' : `<button class="btn" data-add="${esc(b.name)}">➕ Amigo</button>`, b.finished ? 'acabou o mundo 🏁' : b.hiding && !b.found ? 'escondido 🤫' : 'a jogar'); });
   if (save.friends.length) h += `<h3 style="margin:14px 0 6px">⭐ Os meus amigos (${save.friends.length})</h3>` + save.friends.map((n) => row(n, '#81c784', bots.some((b) => b.name === n) ? '<span style="color:#43a047;font-weight:800">● neste servidor</span>' : '<span style="color:#90a4ae">offline</span>')).join('');
   $('playersBody').innerHTML = h;
   $('playersBody').querySelectorAll('[data-add]').forEach((btn) => btn.onclick = () => { const b = bots.find((x) => x.name === btn.dataset.add); btn.disabled = true; btn.textContent = 'Pedido enviado…'; setTimeout(() => { if (b) { addFriend(b); b.say(rnd(['aceitei! 😄', 'boa, somos amigos!', 'yay ⭐']), ctx); } drawPlayers(); }, 1500 + Math.random() * 1500); });

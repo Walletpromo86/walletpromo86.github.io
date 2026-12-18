@@ -19,6 +19,9 @@ const SAY = {
   fail: ['nãoo 😭', 'outra vez??', 'ugh', 'quase…', 'esta lava!!'],
   win: ['CONSEGUI!! 🎉', 'gg ez', 'yesss', 'acabei!', '🏆🏆'],
   quit: ['isto é difícil demais 😭 vou sair', 'tenho de ir jantar, adeus!', 'a minha mãe chamou-me, xau', 'vou para outro jogo'],
+  hide: ['ninguém me encontra 😎', 'já me escondi!', 'shhh 🤫', 'conta até 10!'],
+  found: ['nããão, encontraste-me! 😭', 'ahh! como é que me viste?', 'eu estava tão bem escondida 😂', 'encontraste-me!'],
+  build: ['olha o que construí!', 'que casa fixe!', 'vou fazer uma torre', 'gosto das cores', 'ajudas-me a construir?', 'faz um castelo!'],
   greet: ['olá {n}!', 'oi {n} 👋', '{n} queres jogar comigo?', 'gosto da tua roupa {n}', '{n} bora ao obby!'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -44,6 +47,7 @@ export class Bot {
     if (this.gone) return;
     const w = this.world, B = this.body; let dir = { x: 0, z: 0 }, jump = false;
     this.chatT -= dt;
+    if (this.chatT <= 0 && w.hide && this.hiding) this.chatT = 5; // escondidos não falam
     if (this.chatT <= 0) {
       this.chatT = 22 + Math.random() * 35;
       const near = ctx.player && ctx.player.p.distanceTo(B.p) < 9;
@@ -51,6 +55,8 @@ export class Bot {
       this.say(txt, ctx);
     }
     if (w.race && !ctx.raceStarted) { dir = { x: 0, z: 0 }; }
+    else if (w.hide) ({ dir, jump } = this.hideBrain(dt, ctx));
+    else if (w.build) { ({ dir, jump } = this.lobbyBrain(dt, ctx)); this.buildT = (this.buildT ?? 8 + Math.random() * 20) - dt; if (this.buildT <= 0) { this.buildT = 15 + Math.random() * 25; ctx.botBuild?.(this); } }
     else if (w.id === 'lobby') ({ dir, jump } = this.lobbyBrain(dt, ctx));
     else if (!this.finished) ({ dir, jump } = this.courseBrain(dt, ctx));
     else if (w.race) dir = { x: 0, z: 0 };
@@ -92,6 +98,23 @@ export class Bot {
     if (B.ground && Math.random() < dt * 0.25) jump = true; // as crianças saltam por saltar
     return { dir: d > 0.5 ? { x: dx / d, z: dz / d } : { x: 0, z: 0 }, jump };
   }
+
+  /* ---- Esconde-esconde: correr para o esconderijo e ficar quieto ---- */
+  hideBrain(dt, ctx) {
+    const B = this.body;
+    const goal = this.found ? this.world.spawn : this.spot;
+    if (!goal || (this.hiding && !this.found)) return { dir: { x: 0, z: 0 }, jump: false };
+    const dx = goal.x - B.p.x, dz = goal.z - B.p.z, d = Math.hypot(dx, dz);
+    let jump = false;
+    if (B.p.distanceTo(this.lastPos) < dt * 1.5 && d > 1) { this.stuck += dt; if (this.stuck > 0.5) jump = true; if (this.stuck > 3) { this.stuck = 0; B.teleport(new THREE.Vector3(goal.x, 0, goal.z)); } } else this.stuck = 0;
+    this.lastPos.copy(B.p);
+    if (d < 0.6) {
+      if (this.found) { if (!this.cheered) { this.cheered = true; this.avatar.emote('cheer'); } return { dir: { x: 0, z: 0 }, jump: false }; }
+      this.hiding = true; this.avatar.emote('sit'); if (this.avatar.tag) this.avatar.tag.visible = false; return { dir: { x: 0, z: 0 }, jump: false };
+    }
+    return { dir: { x: dx / d, z: dz / d }, jump };
+  }
+  reveal(ctx) { this.found = true; this.hiding = false; this.avatar.anim.emote = null; if (this.avatar.tag) this.avatar.tag.visible = true; this.say(pick(SAY.found), ctx); }
 
   /* ---- Mundos: seguir as plataformas, com erros humanos ---- */
   courseBrain(dt, ctx) {

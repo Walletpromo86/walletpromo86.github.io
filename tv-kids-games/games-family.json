@@ -1,12 +1,12 @@
 {
- "version": "2",
+ "version": "3",
  "title": "Tv Kids Control — jogos da versão particular da família",
  "items": [
   {
    "id": "tk-blocolandia",
    "title": "Blocolândia",
    "namespace": "tk-blocolandia",
-   "description": "Mundo de blocos com outros jogadores: praça, Obby da Lava, Torre Arco-Íris e Grande Corrida. Personaliza o teu avatar na loja com as moedas que ganhas.",
+   "description": "Mundo de blocos com outros jogadores: praça, Obby da Lava, Torre Arco-Íris, Grande Corrida, Esconde-Esconde e Construção. Personaliza o avatar e o teu animal na loja com as moedas que ganhas.",
    "category": "arcade",
    "orientation": "portrait",
    "banner_image": "https://walletpromo86.github.io/tv-kids-games/img/blocolandia.png",

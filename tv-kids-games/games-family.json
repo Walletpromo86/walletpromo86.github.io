@@ -1,0 +1,18 @@
+{
+ "version": "1",
+ "title": "Tv Kids Control — jogos da versão particular da família",
+ "items": [
+  {
+   "id": "tk-obby",
+   "title": "Salta Blocos 3D",
+   "namespace": "tk-obby",
+   "description": "Corrida de obstáculos 3D: corre, salta, apanha moedas e chega à bandeira. 5 níveis e personagem à tua escolha.",
+   "category": "arcade",
+   "orientation": "portrait",
+   "banner_image": "https://walletpromo86.github.io/tv-kids-games/img/obby.png",
+   "image": "https://walletpromo86.github.io/tv-kids-games/img/obby.png",
+   "url": "https://walletpromo86.github.io/tv-kids-games/obby/",
+   "quality_score": 1.0
+  }
+ ]
+}

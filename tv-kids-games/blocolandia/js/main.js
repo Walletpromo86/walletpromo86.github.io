@@ -13,10 +13,13 @@ const SAVE_KEY = 'tk-blocolandia-v1';
 const freeItems = ITEMS.filter((i) => i.price === 0).map((i) => i.id);
 function loadSave() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) {}
-  return { coins: 120, owned: [...freeItems], avatar: { ...DEFAULT_AVATAR }, friends: [], name: 'Jogador', done: {}, raceWins: 0, ...s, avatar: { ...DEFAULT_AVATAR, ...(s.avatar || {}) } };
+  return { coins: 1000, owned: [...freeItems], avatar: { ...DEFAULT_AVATAR }, friends: [], name: 'Jogador', done: {}, raceWins: 0, ...s, avatar: { ...DEFAULT_AVATAR, ...(s.avatar || {}) } };
 }
 const save = loadSave();
 for (const id of freeItems) if (!save.owned.includes(id)) save.owned.push(id);
+// Presente dos pais (uma só vez): fica com pelo menos 1000 moedas.
+let gift1000 = false;
+if (!save.gift1000) { save.coins = Math.max(save.coins || 0, 1000); save.gift1000 = true; gift1000 = true; }
 function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 
 /* ================= som ================= */
@@ -443,7 +446,8 @@ function titleScene() {
   const g = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.4, 32), new THREE.MeshLambertMaterial({ color: '#7cb342' })); g.position.y = -0.2; scene.add(g); titleScene.g = g;
   me.body.p.set(0, HH, 0);
 }
-titleScene(); updCoins(); mode = 'title';
+titleScene(); store(); updCoins(); mode = 'title';
+if (gift1000) setTimeout(() => toast('🎁 Presente: tens agora 1000 moedas!', 3500), 800);
 const _load = loadWorld; // remover o pedestal ao entrar num mundo
 window.__bl = { get bots() { return bots; }, get world() { return world; }, me, save, loadWorld: (id) => { if (titleScene.g) { scene.remove(titleScene.g); titleScene.g = null; } _load(id); } };
 $('bPlay').onclick = () => {

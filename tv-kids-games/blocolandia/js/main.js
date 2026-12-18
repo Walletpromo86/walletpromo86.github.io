@@ -1,0 +1,371 @@
+import * as THREE from 'three';
+import { Avatar } from './avatar.js';
+import { Body, HH } from './engine.js';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace } from './worlds.js';
+import { Bot, NAMES } from './bots.js';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, SKINS, CLOTH } from './items.js';
+
+const $ = (id) => document.getElementById(id);
+const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+
+/* ================= gravação ================= */
+const SAVE_KEY = 'tk-blocolandia-v1';
+const freeItems = ITEMS.filter((i) => i.price === 0).map((i) => i.id);
+function loadSave() {
+  let s = {}; try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) {}
+  return { coins: 120, owned: [...freeItems], avatar: { ...DEFAULT_AVATAR }, friends: [], name: 'Jogador', done: {}, raceWins: 0, ...s, avatar: { ...DEFAULT_AVATAR, ...(s.avatar || {}) } };
+}
+const save = loadSave();
+for (const id of freeItems) if (!save.owned.includes(id)) save.owned.push(id);
+function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+/* ================= som ================= */
+let actx; const audio = () => { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return actx; };
+function tone(f = 440, d = 0.12, type = 'sine', v = 0.1) { const a = audio(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; o.connect(g); g.connect(a.destination); const t = a.currentTime; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.start(t); o.stop(t + d + 0.02); }
+const sfx = {
+  jump: () => tone(520, 0.08, 'square', 0.04), coin: () => { tone(880, 0.07, 'triangle'); setTimeout(() => tone(1320, 0.1, 'triangle'), 60); },
+  check: () => [660, 880, 990].forEach((f, i) => setTimeout(() => tone(f, 0.1, 'triangle'), i * 80)), die: () => tone(150, 0.3, 'sawtooth', 0.06),
+  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.12), i * 120)), pop: () => tone(700, 0.05, 'triangle', 0.06),
+  buy: () => [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.1, 'triangle', 0.1), i * 70)), msg: () => tone(980, 0.05, 'sine', 0.04),
+};
+
+/* ================= render ================= */
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7a8f6a, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(20, 40, 12); scene.add(sun);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+
+/* ================= estado ================= */
+const me = { body: new Body(), avatar: null };
+me.avatar = new Avatar(save.avatar, save.name); scene.add(me.avatar.root); me.avatar.buildPet(scene);
+me.avatar.setName(save.name, 'rgba(41,98,255,.6)');
+let world = null, bots = [], mode = 'title', lobbyAge = 0, serverId = 0, raceState = null, worldStart = 0, deaths = 0;
+let camYaw = 0, camPitch = 0.4, camDist = 9;
+const ctx = {
+  get player() { return me.body; }, get playerName() { return save.name; }, get lobbyAge() { return lobbyAge; }, get raceStarted() { return !!raceState?.started; },
+  chat: (name, text, kind) => addChat(name, text, kind),
+  onBotLeave: (b) => { bots = bots.filter((x) => x !== b); sysMsg(`${b.name} saiu do jogo`); updServer(); if (world?.id === 'lobby' || !b.finished) scheduleJoin(); },
+  onBotFinish: (b) => onBotFinish(b),
+};
+
+/* ================= chat ================= */
+function addChat(name, text, kind = 'chat') {
+  const log = $('chatlog'); const d = document.createElement('div');
+  if (kind === 'sys') { d.className = 'sys'; d.textContent = text; }
+  else { if (name === save.name) d.className = 'me'; const b = document.createElement('b'); b.textContent = name + ': '; d.append(b, document.createTextNode(text)); }
+  log.appendChild(d); while (log.children.length > 4) log.removeChild(log.firstChild);
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 1000); }, 9000);
+  if (kind !== 'sys' && name !== save.name) sfx.msg();
+}
+const sysMsg = (t) => addChat('', t, 'sys');
+let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
+
+/* ================= jogadores simulados ================= */
+const BOT_COUNT = { lobby: 8, obby: 5, tower: 4, race: 5 };
+function freeName() {
+  const used = new Set(bots.map((b) => b.name));
+  const fr = save.friends.filter((n) => !used.has(n));
+  if (fr.length && Math.random() < 0.35) return fr[0 | Math.random() * fr.length];
+  const pool = NAMES.filter((n) => !used.has(n)); return rnd(pool.length ? pool : NAMES) + (pool.length ? '' : (10 + (0 | Math.random() * 89)));
+}
+const friendAvatars = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY + '-fa') || '{}'); } catch (e) { return {}; } };
+function spawnBot(opts = {}) {
+  const name = opts.name || freeName(); const fa = friendAvatars();
+  const b = new Bot(scene, world, name, { ...opts, avatar: fa[name], friend: save.friends.includes(name) });
+  if (b.friend) b.avatar.setName('⭐ ' + name, 'rgba(46,125,50,.65)');
+  if (world.race) b.lane = -4.5 + (bots.length % 6) * 1.8;
+  bots.push(b); updServer(); return b;
+}
+let joinTimer = null;
+function scheduleJoin() {
+  clearTimeout(joinTimer);
+  joinTimer = setTimeout(() => {
+    if (!world || world.race) return;
+    if (bots.length < BOT_COUNT[world.id]) { const b = spawnBot(); sysMsg(`${b.name} entrou no jogo`); }
+    if (world.id === 'lobby' && Math.random() < 0.4 && bots.length > 5) { const b = rnd(bots); b.say?.(rnd(['adeus!', 'xau xau', 'vou jogar obby']), ctx); setTimeout(() => b.leave(ctx), 1500); }
+    scheduleJoin();
+  }, 14000 + Math.random() * 20000);
+}
+function updServer() { $('server').textContent = `👥 ${bots.length + 1}`; }
+
+/* ================= mundos ================= */
+function clearWorld() {
+  clearTimeout(joinTimer); bots.forEach((b) => b.avatar.dispose()); bots = [];
+  if (world) world.dispose(); world = null; raceState = null; $('count').classList.add('hidden');
+}
+function loadWorld(id, fromPortal) {
+  closePanels(); show('hud', false);
+  const L = $('loading'); L.classList.remove('hidden');
+  serverId = 1000 + (0 | Math.random() * 8999);
+  $('loadTitle').textContent = `${WORLDS[id].icon} ${WORLDS[id].name}`;
+  $('loadSub').textContent = `A ligar ao servidor #${serverId}…`;
+  setTimeout(() => { $('loadSub').textContent = `Servidor #${serverId} · ${BOT_COUNT[id] + 1}/${BOT_COUNT[id] + 4} jogadores`; }, 600);
+  setTimeout(() => {
+    clearWorld();
+    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : id === 'obby' ? buildObby(scene) : id === 'tower' ? buildTower(scene) : buildRace(scene);
+    scene.background = new THREE.Color(WORLDS[id].sky); scene.fog = new THREE.Fog(WORLDS[id].sky, 70, 200);
+    const sp = world.spawn.clone(); if (fromPortal && id === 'lobby') { sp.set(WORLDS[fromPortal] ? world.points[['obby', 'tower', 'race'].indexOf(fromPortal)].x : 0, 0, 17); }
+    me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
+    me.avatar.buildPet(scene);
+    for (let i = 0; i < BOT_COUNT[id]; i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
+    if (!world.race && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
+        const k = Math.min(world.checkpoints.length - 1, 0 | Math.random() * world.checkpoints.length); const c = world.checkpoints[k];
+        if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
+    mode = 'play'; lobbyAge = 0; worldStart = performance.now();
+    $('where').textContent = WORLDS[id].icon + ' ' + (id === 'lobby' ? 'Praça' : WORLDS[id].name);
+    $('bHome').classList.toggle('hidden', id === 'lobby'); $('bShop').classList.toggle('hidden', id !== 'lobby');
+    L.classList.add('hidden'); show('hud', true); updCoins(); updServer();
+    sysMsg(`Entraste no servidor #${serverId}`);
+    if (world.race) startRace(); else scheduleJoin();
+    if (id !== 'lobby' && !world.race) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
+    if (id === 'lobby') setTimeout(() => { const b = bots[0]; if (b) b.say(`olá ${save.name}! 👋`, ctx); }, 2500);
+  }, 1300);
+}
+function onPortal(id, who) {
+  if (who === me.body) { if (mode === 'play' && !me.portalLock) { me.portalLock = true; sfx.pop(); loadWorld(id); } return; }
+  const b = bots.find((x) => x.body === who); if (b && b.goingPortal) { b.leave({ ...ctx, onBotLeave: (bb) => { bots = bots.filter((x) => x !== bb); sysMsg(`${bb.name} foi para ${WORLDS[id].name}`); updServer(); scheduleJoin(); } }); }
+}
+function onShopTrigger(who) { if (who === me.body && mode === 'play' && !me.shopLock) { me.shopLock = true; openShop(); } }
+
+/* ---- corrida ---- */
+function startRace() {
+  raceState = { order: [], started: false, t: 3.5 };
+  bots.forEach((b, i) => { b.body.teleport(new THREE.Vector3(b.lane, 0, -1 + (i % 2) * 1.5)); b.pause = 0; });
+  me.body.teleport(new THREE.Vector3(0.9, 0, -3));
+  toast('A corrida vai começar!', 1500);
+}
+function onBotFinish(b) {
+  if (!world.race) { sysMsg(`${b.name} chegou à bandeira! 🏁`); return 0; }
+  raceState.order.push(b.name); return raceState.order.length;
+}
+function raceTick(dt) {
+  const r = raceState; if (!r) return;
+  if (!r.started) {
+    r.t -= dt; const n = Math.ceil(r.t - 0.5); const c = $('count'); c.classList.remove('hidden');
+    const txt = n > 0 ? String(n) : 'JÁ!'; if (c.textContent !== txt) { c.textContent = txt; tone(n > 0 ? 600 : 1000, 0.15, 'square', 0.08); }
+    if (r.t <= 0.5) { r.started = true; world.solids.splice(world.solids.indexOf(world.gate), 1); world.gate.m.visible = false; setTimeout(() => c.classList.add('hidden'), 700); bots.forEach((b) => { b.pause = Math.random() * 0.4; }); }
+  }
+}
+
+/* ================= comandos ================= */
+const keys = {}; let joy = { x: 0, y: 0 }, jumpPressed = false;
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') { jumpPressed = true; e.preventDefault(); } });
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+const stick = $('stick'), knob = $('knob'); let stickId = null, camId = null, camLast = null;
+stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); audio(); });
+stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) moveStick(e); });
+const endStick = (e) => { if (e.pointerId === stickId) { stickId = null; joy = { x: 0, y: 0 }; knob.style.transform = ''; } };
+stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+function moveStick(e) { const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const max = r.width / 2 - 10, d = Math.hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; joy = { x: dx / max, y: dy / max }; }
+const jb = $('jump');
+jb.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; jb.classList.add('on'); audio(); });
+['pointerup', 'pointercancel'].forEach((ev) => jb.addEventListener(ev, () => jb.classList.remove('on')));
+canvas.addEventListener('pointerdown', (e) => { if (camId === null) { camId = e.pointerId; camLast = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
+canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== camId) return; camYaw -= (e.clientX - camLast.x) * 0.008; camPitch = Math.max(0.05, Math.min(1.25, camPitch + (e.clientY - camLast.y) * 0.005)); camLast = { x: e.clientX, y: e.clientY }; });
+['pointerup', 'pointercancel'].forEach((ev) => canvas.addEventListener(ev, (e) => { if (e.pointerId === camId) camId = null; }));
+canvas.addEventListener('wheel', (e) => { camDist = Math.max(4, Math.min(16, camDist + e.deltaY * 0.01)); }, { passive: true });
+
+/* ================= ciclo ================= */
+function playerStep(dt) {
+  const B = me.body;
+  let ix = joy.x, iz = -joy.y;
+  if (keys.ArrowLeft || keys.KeyA) ix -= 1; if (keys.ArrowRight || keys.KeyD) ix += 1; if (keys.ArrowUp || keys.KeyW) iz += 1; if (keys.ArrowDown || keys.KeyS) iz -= 1;
+  const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+  const s = Math.sin(camYaw), c = Math.cos(camYaw);
+  let dir = { x: -ix * c + iz * s, z: ix * s + iz * c };
+  if (mode !== 'play' || (raceState && !raceState.started) || me.finished) dir = { x: 0, z: 0 };
+  const res = B.step(dt, world, dir, jumpPressed && mode === 'play'); if (B.jumped) sfx.jump();
+  jumpPressed = false;
+  if (res) { deaths++; sfx.die(); toast(res === 'lava' ? 'Ai, lava! 🔥' : 'Ups!'); B.teleport(me.cpPos); }
+  // moedas, pontos de controlo, chegada
+  for (const k of world.coins) if (!k.got && Math.hypot(B.p.x - k.x, B.p.y - k.y, B.p.z - k.z) < 1.2) { k.got = true; k.m.visible = false; save.coins += k.value; store(); updCoins(); sfx.coin(); }
+  for (const cp of world.checkpoints) if (!cp.on && Math.hypot(B.p.x - cp.x, B.p.z - cp.z) < 1.4 && Math.abs(B.feet - cp.y) < 1.2) {
+    world.checkpoints.forEach((o) => { if (o.index <= cp.index) { o.on = true; o.pad.material = o.pad.material.clone(); o.pad.material.color.set('#43a047'); } });
+    me.cpPos = new THREE.Vector3(cp.x, cp.y, cp.z); sfx.check(); toast(`Ponto de controlo ${cp.index + 1}/${world.stages - 1} ✅`);
+  }
+  if (world.finishPos && !me.finished && Math.hypot(B.p.x - world.finishPos.x, B.p.z - world.finishPos.z) < 2.2 && Math.abs(B.feet - world.finishPos.y) < 2) playerFinish();
+  // gatilhos (portais, loja)
+  for (const t of world.triggers) {
+    const all = [B, ...bots.map((b) => b.body)];
+    for (const who of all) {
+      const inside = Math.abs(who.p.x - t.x) < t.w / 2 && Math.abs(who.p.z - t.z) < t.d / 2 && Math.abs(who.feet - (t.y - t.h / 2)) < t.h;
+      if (inside && !t.inside.has(who)) { t.inside.add(who); t.fn(who); } else if (!inside) t.inside.delete(who);
+    }
+  }
+  if (world.id === 'lobby') { const ins = world.triggers.some((t) => t.inside.has(B)); if (!ins) { me.portalLock = false; me.shopLock = false; } }
+}
+function playerFinish() {
+  me.finished = true; sfx.win(); me.avatar.emote('cheer');
+  const secs = (performance.now() - worldStart) / 1000; let reward = 0, title, extra = '';
+  if (world.race) {
+    raceState.order.push(save.name); const place = raceState.order.length; reward = [60, 40, 25][place - 1] || 10;
+    if (place === 1) save.raceWins = (save.raceWins || 0) + 1;
+    title = place === 1 ? '🥇 Ganhaste a corrida!' : place === 2 ? '🥈 2.º lugar!' : place === 3 ? '🥉 3.º lugar!' : `🏁 ${place}.º lugar`;
+    addChat(save.name, 'gg!', 'chat'); me.avatar.say('gg!');
+    setTimeout(() => { const b = bots.find((x) => !x.finished); if (b) b.say(rnd(['gg', 'és muito rápida!', 'boa corrida 👏']), ctx); }, 900);
+  } else {
+    const first = !save.done[world.id]; reward = first ? WORLDS[world.id].reward : Math.round(WORLDS[world.id].reward / 2);
+    save.done[world.id] = (save.done[world.id] || 0) + 1; title = '🏁 Conseguiste!'; extra = first ? '<br>Primeira vez! Prémio a dobrar.' : '';
+    setTimeout(() => bots.slice(0, 2).forEach((b, i) => setTimeout(() => b.say(rnd(['parabéns ' + save.name + '!', 'gg!', 'boa!! 👏', 'és mesmo boa']), ctx), i * 900)), 700);
+  }
+  save.coins += reward; store(); updCoins();
+  setTimeout(() => modal(`<h3>${title}</h3><p>Tempo: ${fmt(secs)} · Quedas: ${deaths}${extra}</p>${world.race ? resultsHtml() : ''}<p style="font-size:22px;font-weight:900;color:#f57f17">+${reward} 🪙</p>
+    <div class="row"><button class="btn y" id="mAgain">Outra vez</button><button class="btn" id="mHome">🏠 Praça</button></div>`, () => {
+      $('mAgain').onclick = () => { closeModal(); loadWorld(world.id); };
+      $('mHome').onclick = () => { closeModal(); loadWorld('lobby', world.id); };
+    }), 1400);
+}
+function resultsHtml() { return `<div class="res">${raceState.order.map((n, i) => `<div class="${n === save.name ? 'me' : ''}"><span>${i + 1}.º ${n}</span><span>${['🥇', '🥈', '🥉'][i] || ''}</span></div>`).join('')}</div>`; }
+const fmt = (s) => `${0 | s / 60}:${String(0 | s % 60).padStart(2, '0')}`;
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (world) {
+    lobbyAge += dt; raceTick(dt);
+    const n = Math.ceil(dt / 0.0167);
+    for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
+  }
+  // personagem
+  const B = me.body; me.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
+  if (mode === 'shop' || mode === 'title') me.avatar.body.rotation.y += dt * 0.6;
+  else { let dr = B.face - me.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); me.avatar.body.rotation.y += dr * 0.25; }
+  me.avatar.update(dt, { speed: Math.hypot(B.v.x, B.v.z), grounded: !!B.ground || !world, vy: B.v.y });
+  if (world) { const g = world.groundBelow(B.p.x, B.p.z, B.feet); shadow.visible = g.top > -1e8; if (shadow.visible) { shadow.position.set(B.p.x, g.top + 0.02, B.p.z); shadow.scale.setScalar(Math.max(0.4, 1 - (B.feet - g.top) * 0.08)); } }
+  // câmara
+  if (mode === 'shop' || mode === 'title') {
+    // na loja a personagem fica na metade de cima do ecrã (o painel ocupa a de baixo)
+    const front = new THREE.Vector3(B.p.x, B.p.y + (mode === 'shop' ? 1.2 : 0.5), B.p.z + (mode === 'shop' ? 7.5 : 6.5));
+    camera.position.lerp(front, 0.12); camera.lookAt(B.p.x, B.p.y + (mode === 'shop' ? -1.9 : 0.35), B.p.z);
+  } else {
+    const cx = B.p.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist, cz = B.p.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist, cy = B.p.y + 1 + Math.sin(camPitch) * camDist;
+    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.15); camera.lookAt(B.p.x, B.p.y + 0.8, B.p.z);
+  }
+  if (world?.portals) world.portals.forEach((p, i) => { p.glow.material.opacity = 0.45 + Math.sin(now / 300 + i) * 0.15; });
+  renderer.render(scene, camera); requestAnimationFrame(loop);
+}
+
+/* ================= interface ================= */
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+function updCoins() { $('coins').textContent = `🪙 ${save.coins}`; $('shopCoins').textContent = `🪙 ${save.coins}`; $('titleCoins').textContent = `🪙 ${save.coins} moedas`; }
+function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { closePanels(); sfx.pop(); });
+function modal(html, after) { $('modalCard').innerHTML = html; show('modal', true); after?.(); }
+function closeModal() { show('modal', false); }
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---- loja e avatar ---- */
+let shopTab = 'face';
+function openShop() { closePanels(); mode = 'shop'; me.body.v.set(0, me.body.v.y, 0); show('shop', true); show('hud', false); drawShop(); }
+function drawShop() {
+  updCoins();
+  $('shopTabs').innerHTML = SLOTS.map((s) => `<button class="tab ${s.slot === shopTab ? 'sel' : ''}" data-tab="${s.slot}">${s.icon} ${s.name}</button>`).join('') + `<button class="tab ${shopTab === 'name' ? 'sel' : ''}" data-tab="name">✏️ Nome</button>`;
+  $('shopTabs').querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { shopTab = b.dataset.tab; sfx.pop(); drawShop(); });
+  const S = SLOTS.find((s) => s.slot === shopTab); const a = save.avatar; let h = '';
+  if (shopTab === 'name') {
+    h = `<div class="row"><input id="nameIn" maxlength="16" value="${esc(save.name)}" placeholder="O teu nome"><button class="btn" id="nameOk">Guardar</button></div><p style="color:#78909c;font-size:13px">É o nome que aparece por cima da tua personagem.</p>`;
+  } else {
+    if (S.colors) {
+      const key = S.colorKey || S.slot; h += `<div class="sws">${S.colors.map((c) => `<button class="sw ${a[key] === c ? 'sel' : ''}" style="background:${c}" data-color="${c}"></button>`).join('')}</div>`;
+    }
+    const list = itemsFor(shopTab);
+    if (list.length) h += `<div class="grid">${list.map((i) => { const own = save.owned.includes(i.id), sel = a[i.slot] === i.id;
+      return `<button class="it ${sel ? 'sel' : ''}" data-item="${i.id}"><span class="e">${i.icon}</span>${i.name}${own ? (sel ? '<span class="ok">✔ A usar</span>' : '<span class="ok">Teu</span>') : `<span class="pr">🪙 ${i.price}</span>`}</button>`; }).join('')}</div>`;
+  }
+  $('shopBody').innerHTML = h;
+  $('shopBody').querySelectorAll('[data-color]').forEach((b) => b.onclick = () => { save.avatar[S.colorKey || S.slot] = b.dataset.color; applyAvatar(); drawShop(); sfx.pop(); });
+  $('shopBody').querySelectorAll('[data-item]').forEach((b) => b.onclick = () => tapItem(item(b.dataset.item)));
+  const ok = $('nameOk'); if (ok) ok.onclick = () => { const v = $('nameIn').value.trim().replace(/\s+/g, '_').slice(0, 16); if (v.length < 2) return toast('Escolhe um nome com 2 letras ou mais'); save.name = v; save.named = true; store(); me.avatar.setName(v, 'rgba(41,98,255,.6)'); toast('Nome guardado ✅'); sfx.buy(); };
+}
+function tapItem(it) {
+  if (save.owned.includes(it.id)) { save.avatar[it.slot] = it.id; applyAvatar(); drawShop(); sfx.pop(); return; }
+  const prevCfg = { ...save.avatar }; me.avatar.setConfig({ ...save.avatar, [it.slot]: it.id }, scene); // experimentar
+  const can = save.coins >= it.price;
+  modal(`<h3>${it.icon} ${it.name}</h3><p>${can ? `Comprar por <b>🪙 ${it.price}</b>?` : `Faltam <b>🪙 ${it.price - save.coins}</b> moedas. Ganha moedas nos mundos!`}</p>
+    <div class="row">${can ? '<button class="btn y" id="mBuy">Comprar</button>' : ''}<button class="btn g" id="mNo">${can ? 'Agora não' : 'OK'}</button></div>`, () => {
+    if ($('mBuy')) $('mBuy').onclick = () => { save.coins -= it.price; save.owned.push(it.id); save.avatar[it.slot] = it.id; store(); applyAvatar(); closeModal(); drawShop(); sfx.buy(); toast(`${it.icon} Comprado!`); };
+    $('mNo').onclick = () => { closeModal(); me.avatar.setConfig(prevCfg, scene); };
+  });
+}
+function applyAvatar() { store(); me.avatar.setConfig(save.avatar, scene); me.avatar.setName(save.name, 'rgba(41,98,255,.6)'); }
+
+/* ---- chat ---- */
+const PHRASES = ['olá! 👋', 'queres ser meu amigo?', 'bora ao obby!', 'bora para a torre!', 'bora corrida!', 'gosto da tua roupa', 'segue-me!', 'gg', 'lol 😂', 'espera por mim!', 'consegui! 🎉', 'adeus!'];
+$('bChat').onclick = () => { closePanels(); show('chatP', true); $('chatBody').innerHTML = PHRASES.map((p) => `<button class="phr">${p}</button>`).join(''); $('chatBody').querySelectorAll('.phr').forEach((b) => b.onclick = () => { sayMe(b.textContent); closePanels(); }); };
+function sayMe(t) {
+  me.avatar.say(t); addChat(save.name, t);
+  const near = bots.filter((b) => b.body.p.distanceTo(me.body.p) < 14).sort(() => Math.random() - 0.5);
+  const reply = (b, txt, d = 900) => setTimeout(() => { if (!b.gone) b.say(txt.replace('{n}', save.name), ctx); }, d + Math.random() * 1200);
+  if (/olá|oi/.test(t)) near.slice(0, 2).forEach((b, i) => reply(b, rnd(['olá {n}!', 'oi oi 👋', 'olá!!', 'oi {n}']), 700 + i * 900));
+  else if (/amigo/.test(t)) { const b = near[0]; if (b) { reply(b, rnd(['sim!! 😄', 'claro!', 'bora!']), 800); setTimeout(() => friendRequest(b, true), 2400); } }
+  else if (/bora/.test(t)) near.slice(0, 2).forEach((b, i) => reply(b, rnd(['bora!', 'siiim', 'vou contigo', 'já vou']), 700 + i * 800));
+  else if (/gg/.test(t)) near.slice(0, 1).forEach((b) => reply(b, 'gg'));
+  else if (/roupa/.test(t)) near.slice(0, 1).forEach((b) => reply(b, rnd(['obrigada!! 😊', 'obrigado! comprei na loja', 'a tua também é fixe'])));
+  else if (/segue/.test(t)) near.slice(0, 1).forEach((b) => { reply(b, 'ok!'); b.target = null; b.follow = 25; });
+  else if (/adeus/.test(t)) near.slice(0, 2).forEach((b) => reply(b, rnd(['adeus!', 'xau {n}', 'até logo 👋'])));
+  else if (near[0] && Math.random() < 0.6) reply(near[0], rnd(['lol', 'sim', 'haha', '😂']));
+}
+
+/* ---- emotes ---- */
+$('bEmote').onclick = () => { closePanels(); show('emoteP', true); };
+document.querySelectorAll('[data-emote]').forEach((b) => b.onclick = () => { me.avatar.emote(b.dataset.emote); closePanels(); sfx.pop(); });
+
+/* ---- jogadores e amigos ---- */
+$('bPlayers').onclick = () => { closePanels(); show('playersP', true); drawPlayers(); };
+function drawPlayers() {
+  $('playersTitle').textContent = `👥 Servidor #${serverId} · ${bots.length + 1} jogadores`;
+  const row = (name, color, right, sub = '') => `<div class="pl"><span class="dot" style="background:${color}"></span><span class="n">${esc(name)}<small>${sub}</small></span>${right}</div>`;
+  let h = row(save.name + ' (tu)', save.avatar.shirt, '', `🪙 ${save.coins}`);
+  bots.forEach((b) => { const fr = save.friends.includes(b.name); h += row(b.name, b.avatar.cfg.shirt, fr ? '<span style="color:#2e7d32;font-weight:900">⭐ Amigo</span>' : `<button class="btn" data-add="${esc(b.name)}">➕ Amigo</button>`, b.finished ? 'acabou o mundo 🏁' : 'a jogar'); });
+  if (save.friends.length) h += `<h3 style="margin:14px 0 6px">⭐ Os meus amigos (${save.friends.length})</h3>` + save.friends.map((n) => row(n, '#81c784', bots.some((b) => b.name === n) ? '<span style="color:#43a047;font-weight:800">● neste servidor</span>' : '<span style="color:#90a4ae">offline</span>')).join('');
+  $('playersBody').innerHTML = h;
+  $('playersBody').querySelectorAll('[data-add]').forEach((btn) => btn.onclick = () => { const b = bots.find((x) => x.name === btn.dataset.add); btn.disabled = true; btn.textContent = 'Pedido enviado…'; setTimeout(() => { if (b) { addFriend(b); b.say(rnd(['aceitei! 😄', 'boa, somos amigos!', 'yay ⭐']), ctx); } drawPlayers(); }, 1500 + Math.random() * 1500); });
+}
+function addFriend(b) {
+  if (save.friends.includes(b.name)) return; save.friends.push(b.name); store();
+  const fa = friendAvatars(); fa[b.name] = b.avatar.cfg; try { localStorage.setItem(SAVE_KEY + '-fa', JSON.stringify(fa)); } catch (e) {}
+  b.friend = true; b.avatar.setName('⭐ ' + b.name, 'rgba(46,125,50,.65)'); sysMsg(`Tu e ${b.name} são agora amigos ⭐`); sfx.buy();
+}
+function friendRequest(b, auto) {
+  if (save.friends.includes(b.name) || b.gone) return;
+  if (auto) { addFriend(b); return; }
+  modal(`<h3>⭐ Pedido de amizade</h3><p><b>${esc(b.name)}</b> quer ser teu amigo.</p><div class="row"><button class="btn y" id="fOk">Aceitar</button><button class="btn g" id="fNo">Agora não</button></div>`, () => {
+    $('fOk').onclick = () => { closeModal(); addFriend(b); b.say('yay! 😄', ctx); };
+    $('fNo').onclick = () => { closeModal(); };
+  });
+}
+setInterval(() => { if (mode === 'play' && world?.id === 'lobby' && lobbyAge > 40 && Math.random() < 0.25 && $('modal').classList.contains('hidden')) { const b = bots.find((x) => !save.friends.includes(x.name) && x.body.p.distanceTo(me.body.p) < 15); if (b) friendRequest(b); } }, 30000);
+
+/* ---- botões ---- */
+$('bShop').onclick = openShop;
+$('bHome').onclick = () => modal(`<h3>🏠 Voltar à praça?</h3><div class="row"><button class="btn" id="hY">Sim</button><button class="btn g" id="hN">Ficar</button></div>`, () => { $('hY').onclick = () => { closeModal(); loadWorld('lobby', world.id); }; $('hN').onclick = closeModal; });
+$('bPlay').onclick = () => { audio(); show('title', false); loadWorld('lobby'); };
+$('bAvatarTitle').onclick = () => { audio(); show('title', false); openShop(); };
+document.querySelectorAll('[data-close="shop"]').forEach((b) => b.addEventListener('click', () => { if (!world) { show('title', true); mode = 'title'; } }));
+
+/* ---- arranque: ecrã inicial com a personagem ---- */
+function titleScene() {
+  scene.background = new THREE.Color('#9fd8ff');
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.4, 32), new THREE.MeshLambertMaterial({ color: '#7cb342' })); g.position.y = -0.2; scene.add(g); titleScene.g = g;
+  me.body.p.set(0, HH, 0);
+}
+titleScene(); updCoins(); mode = 'title';
+const _load = loadWorld; // remover o pedestal ao entrar num mundo
+window.__bl = { get bots() { return bots; }, get world() { return world; }, me, save, loadWorld: (id) => { if (titleScene.g) { scene.remove(titleScene.g); titleScene.g = null; } _load(id); } };
+$('bPlay').onclick = () => {
+  audio();
+  const go = () => { show('title', false); window.__bl.loadWorld('lobby'); };
+  if (save.named) return go();
+  modal(`<h3>👋 Como te chamas?</h3><p>O teu nome aparece por cima da tua personagem.</p><div class="row"><input id="firstName" maxlength="16" placeholder="O teu nome"></div><div class="row"><button class="btn y" id="fnOk">Entrar ▶</button></div>`, () => {
+    $('fnOk').onclick = () => { const v = $('firstName').value.trim().replace(/\s+/g, '_').slice(0, 16); if (v.length < 2) return toast('Escreve o teu nome (2 letras ou mais)'); save.name = v; save.named = true; store(); me.avatar.setName(v, 'rgba(41,98,255,.6)'); closeModal(); go(); };
+  });
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false; } });
+requestAnimationFrame(loop);

@@ -1,0 +1,138 @@
+// Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
+import * as THREE from 'three';
+import { Avatar } from './avatar.js';
+import { Body, HH } from './engine.js';
+import { randomAvatar } from './items.js';
+
+export const NAMES = [
+  'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
+  'Santi_777', 'Carolina_Arco', 'Tomas_Turbo', 'Lara_Panda', 'Afonso_YT', 'Beatriz_Gatinha', 'Rodrigo_Max', 'Maria_Doce', 'Salvador_Zx', 'Alice_Brilho',
+  'Vicente_Rapido', 'Clara_Saltos', 'Diogo_Mestre', 'Ana_Arcoiris', 'Martim_GG', 'Sofia_Estrelinha', 'Gabriel_Foguete', 'Luana_Flor', 'Simao_Lava', 'Joana_Nuvem',
+  'Kiko_Obby', 'Rita_Sorriso', 'Henrique_King', 'Eva_Coracao', 'Nuno_Blocos', 'Pipa_Princesa', 'Xavi_Salta', 'Madalena_Lua', 'Dinis_Dragao', 'Lia_Fada',
+];
+
+const SAY = {
+  lobby: ['olá!', 'oi oi 👋', 'alguém quer ir ao obby?', 'bora para a torre!', 'gosto do teu chapéu', 'quem quer ser meu amigo?', 'vou à loja 🛒', 'lol 😂', 'sou novo aqui', 'esta praça é fixe', 'bora corrida??', 'tenho um animal novo!', 'gg', 'alguém joga comigo?', 'eu já acabei o obby 😎', 'olha a minha dança 💃'],
+  obby: ['esta parte é difícil', 'caí 😭', 'consegui passar!', 'espera por mim!', 'cuidado com a lava', 'quase!!', 'bora bora', 'gg', 'eu consigo!', 'só mais uma vez'],
+  tower: ['é muito alto 😱', 'não olhes para baixo', 'quase no topo!', 'caí outra vez lol', 'bora subir', 'que vista!', 'gg'],
+  race: ['vou ganhar!', 'corre corre!', 'nãooo caí', 'gg', 'boa corrida', 'estou em primeiro 😎', 'espera aí!'],
+  fail: ['nãoo 😭', 'outra vez??', 'ugh', 'quase…', 'esta lava!!'],
+  win: ['CONSEGUI!! 🎉', 'gg ez', 'yesss', 'acabei!', '🏆🏆'],
+  quit: ['isto é difícil demais 😭 vou sair', 'tenho de ir jantar, adeus!', 'a minha mãe chamou-me, xau', 'vou para outro jogo'],
+  greet: ['olá {n}!', 'oi {n} 👋', '{n} queres jogar comigo?', 'gosto da tua roupa {n}', '{n} bora ao obby!'],
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+export class Bot {
+  constructor(scene, world, name, opts = {}) {
+    this.name = name; this.world = world; this.scene = scene;
+    this.avatar = new Avatar(opts.avatar || randomAvatar(), name); scene.add(this.avatar.root); this.avatar.buildPet(scene);
+    this.body = new Body(); this.skill = 0.55 + Math.random() * 0.4; this.body.speedMul = 0.82 + Math.random() * 0.18;
+    this.chatT = 4 + Math.random() * 25; this.wp = 0; this.fails = 0; this.failsAt = -1; this.offset = 0; this.pause = 0;
+    this.cp = null; this.finished = false; this.place = 0; this.gone = false; this.friend = !!opts.friend;
+    this.target = null; this.stuck = 0; this.lastPos = new THREE.Vector3();
+    const sp = world.spawn.clone(); sp.x += (Math.random() - 0.5) * 6; sp.z += (Math.random() - 0.5) * 3;
+    if (opts.at) sp.copy(opts.at);
+    this.body.teleport(sp); this.cpPos = world.spawn.clone();
+    this.newOffset();
+  }
+  newOffset() { const s = this.world.waypoints[this.wp]; this.offset = s ? (Math.random() - 0.5) * Math.max(0, s.w - 1.4) * (1.1 - this.skill) : 0; this.pause = Math.random() < 0.15 ? Math.random() * 1.2 : 0; }
+
+  say(text, ctx, kind = 'chat') { this.avatar.say(text); ctx.chat(this.name, text, kind); }
+
+  update(dt, ctx) {
+    if (this.gone) return;
+    const w = this.world, B = this.body; let dir = { x: 0, z: 0 }, jump = false;
+    this.chatT -= dt;
+    if (this.chatT <= 0) {
+      this.chatT = 22 + Math.random() * 35;
+      const near = ctx.player && ctx.player.p.distanceTo(B.p) < 9;
+      const txt = near && Math.random() < 0.35 ? pick(SAY.greet).replace('{n}', ctx.playerName) : pick(SAY[w.id] || SAY.lobby);
+      this.say(txt, ctx);
+    }
+    if (w.race && !ctx.raceStarted) { dir = { x: 0, z: 0 }; }
+    else if (w.id === 'lobby') ({ dir, jump } = this.lobbyBrain(dt, ctx));
+    else if (!this.finished) ({ dir, jump } = this.courseBrain(dt, ctx));
+    else if (w.race) dir = { x: 0, z: 0 };
+
+    const res = B.step(dt, w, dir, jump);
+    if (res) this.onFail(ctx);
+    this.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
+    let dr = B.face - this.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.avatar.body.rotation.y += dr * 0.2;
+    this.avatar.update(dt, { speed: Math.hypot(B.v.x, B.v.z), grounded: !!B.ground, vy: B.v.y });
+  }
+
+  onFail(ctx) {
+    const B = this.body;
+    if (this.failsAt === this.wp) this.fails++; else { this.fails = 1; this.failsAt = this.wp; }
+    if (Math.random() < 0.35) this.say(pick(SAY.fail), ctx);
+    if (this.fails >= 6 && Math.random() < 0.5) { this.say(pick(SAY.quit), ctx); setTimeout(() => this.leave(ctx), 2200); }
+    B.teleport(this.cpPos); this.wp = this.cpWp ?? 0; this.newOffset();
+  }
+
+  /* ---- Praça: passear, cumprimentar, ir aos portais ---- */
+  lobbyBrain(dt, ctx) {
+    const B = this.body; let jump = false;
+    if (this.pause > 0) { this.pause -= dt; return { dir: { x: 0, z: 0 }, jump: false }; }
+    if (this.follow > 0 && ctx.player) {
+      this.follow -= dt; const f = ctx.player.p; const dx = f.x - B.p.x, dz = f.z - B.p.z, d = Math.hypot(dx, dz);
+      if (this.follow <= 0) this.target = null;
+      return { dir: d > 2.2 ? { x: dx / d, z: dz / d } : { x: 0, z: 0 }, jump: ctx.player.v.y > 4 && !!B.ground && Math.random() < 0.5 };
+    }
+    if (!this.target || B.p.distanceTo(this.target) < 1.2) {
+      const r = Math.random();
+      if (r < 0.15 && this.world.points?.length && ctx.lobbyAge > 25) { this.target = pick(this.world.points).clone(); this.goingPortal = true; }
+      else if (r < 0.35 && ctx.player) { this.target = ctx.player.p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)); }
+      else { const [x0, z0, x1, z1] = this.world.wander[0]; this.target = new THREE.Vector3(x0 + Math.random() * (x1 - x0), 0, z0 + Math.random() * (z1 - z0)); }
+      if (Math.random() < 0.3) { this.pause = 1 + Math.random() * 4; if (Math.random() < 0.5) this.avatar.emote(pick(['dance', 'wave', 'cheer', 'dance'])); }
+    }
+    const dx = this.target.x - B.p.x, dz = this.target.z - B.p.z, d = Math.hypot(dx, dz);
+    if (B.p.distanceTo(this.lastPos) < dt * 1.5 && d > 1.5) { this.stuck += dt; if (this.stuck > 0.6) jump = true; if (this.stuck > 2.5) { this.target = null; this.stuck = 0; } } else this.stuck = 0;
+    this.lastPos.copy(B.p);
+    if (B.ground && Math.random() < dt * 0.25) jump = true; // as crianças saltam por saltar
+    return { dir: d > 0.5 ? { x: dx / d, z: dz / d } : { x: 0, z: 0 }, jump };
+  }
+
+  /* ---- Mundos: seguir as plataformas, com erros humanos ---- */
+  courseBrain(dt, ctx) {
+    const w = this.world, B = this.body, wps = w.waypoints;
+    if (this.pause > 0) { this.pause -= dt; return { dir: { x: 0, z: 0 }, jump: false }; }
+    // avançar quando já está na plataforma-alvo (ou noutra mais à frente)
+    if (B.ground) { const gi = wps.indexOf(B.ground); if (gi >= this.wp) { this.wp = gi + 1; this.newOffset(); } }
+    // pontos de controlo
+    for (const c of w.checkpoints) if (Math.hypot(B.p.x - c.x, B.p.z - c.z) < 1.4 && Math.abs(B.feet - c.y) < 1.2 && (!this.cp || c.index > this.cp.index)) { this.cp = c; this.cpPos = new THREE.Vector3(c.x, c.y, c.z); this.cpWp = Math.max(0, wps.indexOf(B.ground) + 1); }
+    // chegada
+    if (w.finishPos && Math.hypot(B.p.x - w.finishPos.x, B.p.z - w.finishPos.z) < 2.2 && Math.abs(B.feet - w.finishPos.y) < 2) { this.finish(ctx); return { dir: { x: 0, z: 0 }, jump: false }; }
+    let tx, tz, target = wps[this.wp];
+    if (target) { tx = target.x + (target.w > 3 ? this.offset : this.offset * 0.4); tz = target.z; if (w.race) { tx = this.lane ?? 0; tz = target.z + target.d / 2 - 0.5; } }
+    else if (w.finishPos) { tx = w.finishPos.x; tz = w.finishPos.z; }
+    else return { dir: { x: 0, z: 0 }, jump: false };
+    const dx = tx - B.p.x, dz = tz - B.p.z, d = Math.hypot(dx, dz) || 1;
+    const dir = { x: dx / d, z: dz / d };
+    let jump = false;
+    if (B.ground) {
+      const look = 0.55 + 0.25 * this.skill, ax = B.p.x + dir.x * look, az = B.p.z + dir.z * look;
+      const g = w.groundBelow(ax, az, B.feet + 0.3);
+      const noFloor = g.top < B.feet - 0.8;
+      let lavaAhead = false;
+      for (const l of w.lavas) { const lx = B.p.x + dir.x * 1.3, lz = B.p.z + dir.z * 1.3; if (Math.abs(lx - l.x) < l.w / 2 + 0.3 && Math.abs(lz - l.z) < l.d / 2 + 0.3 && l.y + l.h / 2 > B.feet - 0.1 && l.y - l.h / 2 < B.feet + 1) lavaAhead = true; }
+      const higher = target && target.top > B.feet + 0.35 && d < 3.4;
+      // espera pela plataforma que se mexe quando está longe
+      if (noFloor && target?.base) {
+        const gapX = Math.max(0, Math.abs(target.x - B.p.x) - target.w / 2), gapZ = Math.max(0, Math.abs(target.z - B.p.z) - target.d / 2);
+        if (Math.hypot(gapX, gapZ) > 2.6 + this.skill * 0.6 || target.top > B.feet + 1.8) return { dir: { x: 0, z: 0 }, jump: false };
+      }
+      // lava a varrer: às vezes espera, às vezes arrisca
+      if (lavaAhead) { const moving = w.lavas.some((l) => l.base && Math.hypot(l.x - B.p.x, l.z - B.p.z) < 2.5); if (moving && Math.random() < this.skill * 0.8) return { dir: { x: 0, z: 0 }, jump: false }; }
+      if (noFloor || higher || lavaAhead) jump = Math.random() < 0.85 + this.skill * 0.15; // por vezes salta tarde demais
+    }
+    return { dir, jump };
+  }
+
+  finish(ctx) {
+    if (this.finished) return; this.finished = true; this.place = ctx.onBotFinish?.(this) || 0;
+    this.avatar.emote('cheer'); setTimeout(() => this.say(pick(SAY.win), ctx), 400);
+    if (!this.world.race) setTimeout(() => this.leave(ctx), 6000 + Math.random() * 8000);
+  }
+  leave(ctx) { if (this.gone) return; this.gone = true; this.avatar.dispose(); ctx.onBotLeave?.(this); }
+}

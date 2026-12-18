@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261218a';
-import { Body, HH } from './engine.js?v=20261218a';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261218a';
-import { Bot, NAMES } from './bots.js?v=20261218a';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, SKINS, CLOTH } from './items.js?v=20261218a';
+import { Avatar } from './avatar.js?v=20261218c';
+import { Body, HH } from './engine.js?v=20261218c';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261218c';
+import { Bot, NAMES } from './bots.js?v=20261218c';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261218c';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261218c';
+import { inkAll, disposeOwn } from './toon.js?v=20261218c';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -13,7 +15,7 @@ const SAVE_KEY = 'tk-blocolandia-v1';
 const freeItems = ITEMS.filter((i) => i.price === 0).map((i) => i.id);
 function loadSave() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) {}
-  return { coins: 1000, owned: [...freeItems], avatar: { ...DEFAULT_AVATAR }, friends: [], name: 'Jogador', done: {}, raceWins: 0, ...s, avatar: { ...DEFAULT_AVATAR, ...(s.avatar || {}) } };
+  return { coins: 1000, owned: [...freeItems], avatar: { ...DEFAULT_AVATAR }, friends: [], name: 'Jogador', done: {}, raceWins: 0, ...s, avatar: migrateAvatar(s.avatar || {}) };
 }
 const save = loadSave();
 for (const id of freeItems) if (!save.owned.includes(id)) save.owned.push(id);
@@ -317,7 +319,7 @@ function playerFinish() {
 function resultsHtml() { return `<div class="res">${raceState.order.map((n, i) => `<div class="${n === save.name ? 'me' : ''}"><span>${i + 1}.º ${n}</span><span>${['🥇', '🥈', '🥉'][i] || ''}</span></div>`).join('')}</div>`; }
 const fmt = (s) => `${0 | s / 60}:${String(0 | s % 60).padStart(2, '0')}`;
 
-let last = performance.now();
+let last = performance.now(), inkT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (world) {
@@ -325,6 +327,8 @@ function loop(now) {
     const n = Math.ceil(dt / 0.0167);
     for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
   }
+  { const vis = mode !== 'shop'; for (const b of bots) if (b.avatar.root.visible !== vis) { b.avatar.root.visible = vis; if (b.avatar.pet) b.avatar.pet.visible = vis; } }
+  inkT -= dt; if (inkT <= 0) { inkT = 0.4; for (const b of bots) b.avatar.setInk(b.avatar.root.position.distanceTo(camera.position) < 16); }
   // personagem
   const B = me.body; me.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
   if (mode === 'shop' || mode === 'title') me.avatar.body.rotation.y += dt * 0.6;
@@ -354,13 +358,13 @@ function closeModal() { show('modal', false); }
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---- loja e avatar ---- */
-let shopTab = 'face';
+let shopTab = 'hair';
 function openShop() { closePanels(); mode = 'shop'; me.body.v.set(0, me.body.v.y, 0); show('shop', true); show('hud', false); drawShop(); }
 function drawShop() {
   updCoins();
-  $('shopTabs').innerHTML = SLOTS.map((s) => `<button class="tab ${s.slot === shopTab ? 'sel' : ''}" data-tab="${s.slot}">${s.icon} ${s.name}</button>`).join('') + `<button class="tab ${shopTab === 'name' ? 'sel' : ''}" data-tab="name">✏️ Nome</button>`;
+  $('shopTabs').innerHTML = SLOTS.map((s) => `<button class="tab ${(s.tab || s.slot) === shopTab ? 'sel' : ''}" data-tab="${s.tab || s.slot}">${s.icon} ${s.name}</button>`).join('') + `<button class="tab ${shopTab === 'name' ? 'sel' : ''}" data-tab="name">✏️ Nome</button>`;
   $('shopTabs').querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { shopTab = b.dataset.tab; sfx.pop(); drawShop(); });
-  const S = SLOTS.find((s) => s.slot === shopTab); const a = save.avatar; let h = '';
+  const S = SLOTS.find((s) => (s.tab || s.slot) === shopTab); const a = save.avatar; let h = '';
   if (shopTab === 'name') {
     h = `<div class="row"><input id="nameIn" maxlength="16" value="${esc(save.name)}" placeholder="O teu nome"><button class="btn" id="nameOk">Guardar</button></div><p style="color:#78909c;font-size:13px">É o nome que aparece por cima da tua personagem.</p>`;
   } else {
@@ -369,11 +373,12 @@ function drawShop() {
     }
     const list = itemsFor(shopTab);
     if (list.length) h += `<div class="grid">${list.map((i) => { const own = save.owned.includes(i.id), sel = a[i.slot] === i.id;
-      return `<button class="it ${sel ? 'sel' : ''}" data-item="${i.id}"><span class="e">${i.icon}</span>${i.name}${own ? (sel ? '<span class="ok">✔ A usar</span>' : '<span class="ok">Teu</span>') : `<span class="pr">🪙 ${i.price}</span>`}</button>`; }).join('')}</div>`;
+      return `<button class="it ${sel ? 'sel' : ''}" data-item="${i.id}"><span class="e"><img class="th" data-th="${i.id}" alt="">${i.icon}</span>${i.name}${own ? (sel ? '<span class="ok">✔ A usar</span>' : '<span class="ok">Teu</span>') : `<span class="pr">🪙 ${i.price}</span>`}</button>`; }).join('')}</div>`;
   }
   $('shopBody').innerHTML = h;
   $('shopBody').querySelectorAll('[data-color]').forEach((b) => b.onclick = () => { save.avatar[S.colorKey || S.slot] = b.dataset.color; applyAvatar(); drawShop(); sfx.pop(); });
   $('shopBody').querySelectorAll('[data-item]').forEach((b) => b.onclick = () => tapItem(item(b.dataset.item)));
+  queueThumbs();
   const ok = $('nameOk'); if (ok) ok.onclick = () => { const v = $('nameIn').value.trim().replace(/\s+/g, '_').slice(0, 16); if (v.length < 2) return toast('Escolhe um nome com 2 letras ou mais'); save.name = v; save.named = true; store(); me.avatar.setName(v, 'rgba(41,98,255,.6)'); toast('Nome guardado ✅'); sfx.buy(); };
 }
 function tapItem(it) {
@@ -451,7 +456,7 @@ function titleScene() {
 titleScene(); store(); updCoins(); mode = 'title';
 if (gift1000) setTimeout(() => toast('🎁 Presente: tens agora 1000 moedas!', 3500), 800);
 const _load = loadWorld; // remover o pedestal ao entrar num mundo
-window.__bl = { get bots() { return bots; }, get world() { return world; }, me, save, loadWorld: (id) => { if (titleScene.g) { scene.remove(titleScene.g); titleScene.g = null; } _load(id); } };
+window.__bl = { get info() { return renderer.info.render; }, get bots() { return bots; }, get world() { return world; }, me, save, loadWorld: (id) => { if (titleScene.g) { scene.remove(titleScene.g); titleScene.g = null; } _load(id); } };
 $('bPlay').onclick = () => {
   audio();
   const go = () => { show('title', false); window.__bl.loadWorld('lobby'); };
@@ -470,3 +475,38 @@ function drawWorlds() {
   document.querySelectorAll('[data-world]').forEach((b) => b.onclick = () => { sfx.pop(); const id = b.dataset.world; closePanels(); if (id !== cur) loadWorld(id, cur); });
 }
 $('bWorlds').onclick = () => { closePanels(); show('worldsP', true); drawWorlds(); };
+
+/* ================= miniaturas desenhadas dos itens ================= */
+const thumbCache = new Map(); let thumbR = null, thumbQ = [], thumbBusy = false;
+const thumbScene = new THREE.Scene(); thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aa8, 1.8)); { const l = new THREE.DirectionalLight(0xffffff, 1.4); l.position.set(2, 4, 5); thumbScene.add(l); }
+const thumbCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+const VIEW = { eyes: [1.97, 1.45, 0], mouth: [1.92, 1.5, 0], hair: [2.05, 2.3, 0.35], hat: [2.2, 2.6, 0.35], glasses: [1.97, 1.6, 0.2], top: [1.25, 2.0, 0.25], pattern: [1.3, 1.7, 0], bottom: [0.62, 2.1, 0.25], shoes: [0.12, 1.4, 0.6], back: [1.3, 3.2, Math.PI - 0.5] };
+function thumbFor(it) {
+  if (!thumbR) { try { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setSize(112, 112); thumbR.setPixelRatio(1); } catch (e) { return null; } }
+  const cfg = { ...save.avatar, [it.slot]: it.id }; const key = it.id + JSON.stringify(cfg);
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  let root;
+  if (it.slot === 'pet' || it.slot === 'petHat') {
+    const petId = it.slot === 'pet' ? it.id : (save.avatar.pet !== 'pet-none' ? save.avatar.pet : 'pet-dog'); if (petId === 'pet-none') return null;
+    const { group, head } = buildPetModel(petId); buildPetHat(head, it.slot === 'petHat' ? it.id : 'pethat-none'); inkAll(group); root = group; root.rotation.y = 0.5;
+    thumbCam.position.set(0, 0.62, 2.0); thumbCam.lookAt(0, 0.48, 0);
+  } else {
+    const a = new Avatar(cfg); root = a.root; a.update(0, { speed: 0, grounded: true, vy: 0 });
+    const [y, d, yaw] = VIEW[it.slot] || [1.3, 3, 0]; root.rotation.y = yaw;
+    thumbCam.position.set(0, y + 0.08, d); thumbCam.lookAt(0, y, 0);
+  }
+  thumbScene.add(root); thumbR.render(thumbScene, thumbCam); thumbScene.remove(root); disposeOwn(root);
+  const url = thumbR.domElement.toDataURL('image/png'); thumbCache.set(key, url); return url;
+}
+function queueThumbs() {
+  thumbQ = [...document.querySelectorAll('img[data-th]')];
+  if (!thumbBusy) { thumbBusy = true; requestAnimationFrame(stepThumbs); }
+}
+function stepThumbs() {
+  const t0 = performance.now();
+  while (thumbQ.length && performance.now() - t0 < 24) {
+    const img = thumbQ.shift(); if (!img.isConnected) continue;
+    const url = thumbFor(item(img.dataset.th)); if (url) { img.src = url; img.parentElement.classList.add('has'); }
+  }
+  if (thumbQ.length) requestAnimationFrame(stepThumbs); else thumbBusy = false;
+}

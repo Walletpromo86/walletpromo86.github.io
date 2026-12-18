@@ -45,9 +45,9 @@ button{font-family:inherit;cursor:pointer}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;touch-action:pan-x}
 .tab{border:0;border-radius:12px;padding:8px 10px;background:#eceff1;font-weight:800;font-size:13px;white-space:nowrap;color:#37474f}
 .tab.sel{background:#7e57c2;color:#fff}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
 .it{border:2px solid #eceff1;background:#fafafa;border-radius:14px;padding:8px 4px;text-align:center;font-size:12px;font-weight:700;color:#37474f;position:relative}
-.it .e{font-size:28px;display:block}
+.it .e{font-size:28px;display:block;height:64px;line-height:64px;position:relative}.it .e .th{display:none;width:64px;height:64px;margin:0 auto}.it .e.has{font-size:0}.it .e.has .th{display:block}
 .it.sel{border-color:#7e57c2;background:#ede7f6}
 .it .pr{display:block;color:#f57f17;font-weight:900;margin-top:2px}
 .it .ok{display:block;color:#43a047;margin-top:2px}
@@ -160,6 +160,6 @@ button{font-family:inherit;cursor:pointer}
 <div class="modal hidden" id="modal"><div class="card" id="modalCard"></div></div>
 
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="./js/main.js?v=20261218a"></script>
+<script type="module" src="./js/main.js?v=20261218c"></script>
 </body>
 </html>

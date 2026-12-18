@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js';
-import { Body, HH } from './engine.js';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, BUILD_COLORS } from './worlds.js';
-import { Bot, NAMES } from './bots.js';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, SKINS, CLOTH } from './items.js';
+import { Avatar } from './avatar.js?v=20261218a';
+import { Body, HH } from './engine.js?v=20261218a';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261218a';
+import { Bot, NAMES } from './bots.js?v=20261218a';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, SKINS, CLOTH } from './items.js?v=20261218a';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -72,7 +72,7 @@ const sysMsg = (t) => addChat('', t, 'sys');
 let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 
 /* ================= jogadores simulados ================= */
-const BOT_COUNT = { lobby: 8, obby: 5, tower: 4, race: 5, hide: 5, build: 4 };
+const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 5, build: 4, city: 10, giant: 6 };
 function freeName() {
   const used = new Set(bots.map((b) => b.name));
   const fr = save.friends.filter((n) => !used.has(n));
@@ -113,13 +113,13 @@ function loadWorld(id, fromPortal) {
   setTimeout(() => { $('loadSub').textContent = `Servidor #${serverId} · ${BOT_COUNT[id] + 1}/${BOT_COUNT[id] + 4} jogadores`; }, 600);
   setTimeout(() => {
     clearWorld();
-    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild })[id](scene);
+    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild, city: buildCity, giant: buildGiant })[id](scene);
     scene.background = new THREE.Color(WORLDS[id].sky); scene.fog = new THREE.Fog(WORLDS[id].sky, 70, 200);
-    const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 17);
+    const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 28);
     me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
     me.avatar.buildPet(scene);
     for (let i = 0; i < BOT_COUNT[id]; i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
-    if (!world.race && !world.hide && !world.build && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
+    if (!world.race && !world.hide && !world.build && !world.explore && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
         const k = Math.min(world.checkpoints.length - 1, 0 | Math.random() * world.checkpoints.length); const c = world.checkpoints[k];
         if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
     mode = 'play'; lobbyAge = 0; worldStart = performance.now();
@@ -130,7 +130,8 @@ function loadWorld(id, fromPortal) {
     if (world.race) startRace(); else if (world.hide) startHide(); else scheduleJoin();
     if (world.build) startBuild();
     if (id === 'lobby') setTimeout(dailyPrize, 3500);
-    if (id !== 'lobby' && !world.race && !world.hide && !world.build) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
+    if (world.explore) toast(`🏙️ Explora a cidade! Há ${world.totalCoins} moedas escondidas — algumas nos telhados.`, 3500);
+    else if (id !== 'lobby' && !world.race && !world.hide && !world.build) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
     if (id === 'lobby') setTimeout(() => { const b = bots[0]; if (b) b.say(`olá ${save.name}! 👋`, ctx); }, 2500);
   }, 1300);
 }
@@ -272,6 +273,7 @@ function playerStep(dt) {
   let dir = { x: -ix * c + iz * s, z: ix * s + iz * c };
   if (mode !== 'play' || (raceState && !raceState.started) || me.finished || hideState?.phase === 'count') dir = { x: 0, z: 0 };
   const res = B.step(dt, world, dir, jumpPressed && mode === 'play'); if (B.jumped) sfx.jump();
+  if (B.ground?.bouncy) { B.v.y = 17; B.ground = null; sfx.jump(); }
   jumpPressed = false;
   if (res) { deaths++; sfx.die(); toast(res === 'lava' ? 'Ai, lava! 🔥' : 'Ups!'); B.teleport(me.cpPos); }
   // moedas, pontos de controlo, chegada
@@ -345,7 +347,7 @@ function loop(now) {
 /* ================= interface ================= */
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 function updCoins() { $('coins').textContent = `🪙 ${save.coins}`; $('shopCoins').textContent = `🪙 ${save.coins}`; $('titleCoins').textContent = `🪙 ${save.coins} moedas`; }
-function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
+function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP', 'worldsP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
 document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { closePanels(); sfx.pop(); });
 function modal(html, after) { $('modalCard').innerHTML = html; show('modal', true); after?.(); }
 function closeModal() { show('modal', false); }
@@ -460,3 +462,11 @@ $('bPlay').onclick = () => {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false; } });
 requestAnimationFrame(loop);
+
+/* ================= escolher mundo ================= */
+function drawWorlds() {
+  const cur = world?.id;
+  $('worldsBody').innerHTML = Object.entries(WORLDS).map(([id, w]) => `<button class="wcard${id === cur ? ' cur' : ''}" data-world="${id}"><span class="wi">${w.icon}</span><span><b>${w.name}</b><small>${w.desc || ''}${save.done?.[id] ? ' · ✅ feito' : ''}</small></span><span class="wn">👥 ${BOT_COUNT[id] + 1}</span></button>`).join('');
+  document.querySelectorAll('[data-world]').forEach((b) => b.onclick = () => { sfx.pop(); const id = b.dataset.world; closePanels(); if (id !== cur) loadWorld(id, cur); });
+}
+$('bWorlds').onclick = () => { closePanels(); show('worldsP', true); drawWorlds(); };

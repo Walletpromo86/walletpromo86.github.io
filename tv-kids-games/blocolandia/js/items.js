@@ -2,7 +2,7 @@
 // slot: skin | face | hair | hairColor | hat | glasses | shirt | pattern | pants | shoes | back | pet
 
 export const SKINS = ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#5c3a21', '#ffe0bd', '#fff1e0'];
-export const HAIR_COLORS = ['#2b1d0e', '#5a3825', '#a0522d', '#e6be8a', '#f5e050', '#d84315', '#111111', '#e91e63', '#7e57c2', '#29b6f6'];
+export const HAIR_COLORS = ['#2b1d0e', '#5a3825', '#a0522d', '#e6be8a', '#f5e050', '#d84315', '#111111', '#e91e63', '#7e57c2', '#29b6f6', '#f8bbd0', '#b0bec5', '#fafafa', '#26a69a', '#ff8a65'];
 export const CLOTH = ['#e53935', '#d81b60', '#8e24aa', '#5e35b1', '#1e88e5', '#00acc1', '#43a047', '#7cb342', '#fdd835', '#fb8c00', '#6d4c41', '#546e7a', '#212121', '#fafafa'];
 
 // price 0 = de origem (já é da jogadora)
@@ -32,6 +32,15 @@ export const ITEMS = [
   { id: 'hair-mohawk', slot: 'hair', name: 'Crista', icon: '🦔', price: 70 },
   { id: 'hair-topknot', slot: 'hair', name: 'Carrapito alto', icon: '🍡', price: 55 },
   { id: 'hair-bob', slot: 'hair', name: 'Cabelo pelos ombros', icon: '💁‍♀️', price: 45 },
+  { id: 'hair-curtain', slot: 'hair', name: 'Franja em cortina', icon: '🎤', price: 80 },
+  { id: 'hair-twoblock', slot: 'hair', name: 'Corte two-block', icon: '🕺', price: 80 },
+  { id: 'hair-longstraight', slot: 'hair', name: 'Liso com franja', icon: '💃', price: 70 },
+  { id: 'hair-wavy', slot: 'hair', name: 'Ondulado comprido', icon: '🌊', price: 90 },
+  { id: 'hair-highpony', slot: 'hair', name: 'Rabo de cavalo alto', icon: '🎀', price: 75 },
+  { id: 'hair-wolf', slot: 'hair', name: 'Corte em camadas', icon: '🐺', price: 85 },
+  { id: 'hair-afro', slot: 'hair', name: 'Afro', icon: '🌳', price: 70 },
+  { id: 'hair-braids', slot: 'hair', name: 'Tranças compridas', icon: '🧶', price: 80 },
+  { id: 'hair-pixie', slot: 'hair', name: 'Curtinho', icon: '✂️', price: 40 },
   // Chapéus
   { id: 'hat-none', slot: 'hat', name: 'Nenhum', icon: '⚪', price: 0 },
   { id: 'hat-cap', slot: 'hat', name: 'Boné', icon: '🧢', price: 0 },

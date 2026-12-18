@@ -67,6 +67,7 @@ export class World {
       s.dx = s.x - ox; s.dy = s.y - oy; s.dz = s.z - oz; s.top = s.y + s.h / 2; s.m.position.set(s.x, s.y, s.z);
     }
     for (const c of this.coins) if (!c.got) c.m.rotation.z = this.t * 3;
+    if (this.onUpdate) this.onUpdate(dt, this.t);
   }
 
   /** Topo do bloco mais alto por baixo de (x,z) abaixo da altura y. */

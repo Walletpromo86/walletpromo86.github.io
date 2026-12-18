@@ -2,6 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Blocolândia</title>
 <style>
@@ -10,6 +11,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:sy
 canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
 button{font-family:inherit;cursor:pointer}
+.wcard{display:flex;align-items:center;gap:12px;width:100%;border:0;background:#f5f5f5;border-radius:16px;padding:10px 12px;margin-bottom:8px;text-align:left}
+.wcard.cur{background:#e3f2fd;outline:3px solid #42a5f5}.wcard .wi{font-size:34px}.wcard b{display:block;font-size:16px;color:#263238}
+.wcard small{display:block;font-size:12.5px;color:#607d8b;margin-top:2px}.wcard .wn{margin-left:auto;font-size:12px;font-weight:800;color:#43a047;white-space:nowrap}
 /* HUD */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 .top{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:10px;right:10px;display:flex;gap:8px;align-items:center}
@@ -95,6 +99,7 @@ button{font-family:inherit;cursor:pointer}
   </div>
   <div id="chatlog"></div>
   <div class="side">
+    <button class="ib" id="bWorlds" title="Escolher mundo">🌍</button>
     <button class="ib" id="bHome" title="Voltar à praça">🏠</button>
     <button class="ib" id="bShop" title="Avatar e loja">👕</button>
     <button class="ib" id="bChat" title="Conversar">💬</button>
@@ -147,9 +152,14 @@ button{font-family:inherit;cursor:pointer}
   <div class="body" id="playersBody"></div>
 </div>
 
+<div class="panel hidden" id="worldsP">
+  <header><h2>🌍 Escolher mundo</h2><button class="x" data-close="worldsP">✕</button></header>
+  <div class="body" id="worldsBody"></div>
+</div>
+
 <div class="modal hidden" id="modal"><div class="card" id="modalCard"></div></div>
 
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/main.js?v=20261218a"></script>
 </body>
 </html>

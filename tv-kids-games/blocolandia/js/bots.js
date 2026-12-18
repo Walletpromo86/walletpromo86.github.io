@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js';
-import { Body, HH } from './engine.js';
-import { randomAvatar } from './items.js';
+import { Avatar } from './avatar.js?v=20261218a';
+import { Body, HH } from './engine.js?v=20261218a';
+import { randomAvatar } from './items.js?v=20261218a';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
@@ -57,11 +57,11 @@ export class Bot {
     if (w.race && !ctx.raceStarted) { dir = { x: 0, z: 0 }; }
     else if (w.hide) ({ dir, jump } = this.hideBrain(dt, ctx));
     else if (w.build) { ({ dir, jump } = this.lobbyBrain(dt, ctx)); this.buildT = (this.buildT ?? 8 + Math.random() * 20) - dt; if (this.buildT <= 0) { this.buildT = 15 + Math.random() * 25; ctx.botBuild?.(this); } }
-    else if (w.id === 'lobby') ({ dir, jump } = this.lobbyBrain(dt, ctx));
+    else if (w.id === 'lobby' || w.explore) ({ dir, jump } = this.lobbyBrain(dt, ctx));
     else if (!this.finished) ({ dir, jump } = this.courseBrain(dt, ctx));
     else if (w.race) dir = { x: 0, z: 0 };
 
-    const res = B.step(dt, w, dir, jump);
+    const res = B.step(dt, w, dir, jump); if (B.ground?.bouncy) { B.v.y = 17; B.ground = null; }
     if (res) this.onFail(ctx);
     this.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
     let dr = B.face - this.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.avatar.body.rotation.y += dr * 0.2;

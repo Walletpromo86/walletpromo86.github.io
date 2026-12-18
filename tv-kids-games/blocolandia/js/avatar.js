@@ -7,10 +7,27 @@ export function mat(color) {
   if (!matCache.has(color)) matCache.set(color, new THREE.MeshLambertMaterial({ color }));
   return matCache.get(color);
 }
-function box(parent, w, h, d, color, x = 0, y = 0, z = 0, material) {
-  const m = new THREE.Mesh(BOX, material || mat(color));
-  m.scale.set(w, h, d); m.position.set(x, y, z); parent.add(m); return m;
+/** Caixa com cantos arredondados (aspeto mais suave e menos "quadrado"). */
+const geoCache = new Map();
+export function roundedGeo(w, h, d, r) {
+  r = Math.min(r ?? Math.min(w, h, d) * 0.28, w / 2, h / 2, d / 2);
+  const k = `${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${r.toFixed(3)}`;
+  if (geoCache.has(k)) return geoCache.get(k);
+  const g = new THREE.BoxGeometry(w, h, d, 5, 5, 5); const p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+  const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
+    v.sub(c); if (v.lengthSq() > 0) v.setLength(r); v.add(c); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals(); geoCache.set(k, g); return g;
 }
+function box(parent, w, h, d, color, x = 0, y = 0, z = 0, material, r) {
+  const m = new THREE.Mesh(roundedGeo(w, h, d, r), material || mat(color));
+  m.position.set(x, y, z); parent.add(m); return m;
+}
+const SPH = new THREE.SphereGeometry(1, 18, 14);
+function ball(parent, rx, ry, rz, color, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(SPH, mat(color)); m.scale.set(rx, ry, rz); m.position.set(x, y, z); parent.add(m); return m; }
+function capsule(parent, r, len, color, x = 0, y = 0, z = 0, rx = 0, rz = 0) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 12), mat(color)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); parent.add(m); return m; }
 function darker(hex, f = 0.8) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
 
 /* ---------- texturas desenhadas (cara e camisola) ---------- */
@@ -105,20 +122,20 @@ export class Avatar {
     const c = this.cfg;
     // pernas (pivô na anca)
     const leg = (x) => { const p = new THREE.Group(); p.position.set(x, 0.82, 0); b.add(p);
-      box(p, 0.4, 0.72, 0.42, c.pants, 0, -0.36, 0); box(p, 0.42, 0.14, 0.5, c.shoes, 0, -0.75, 0.03); return p; };
+      box(p, 0.4, 0.72, 0.42, c.pants, 0, -0.36, 0, null, 0.1); box(p, 0.42, 0.16, 0.52, c.shoes, 0, -0.74, 0.04, null, 0.07); return p; };
     this.legL = leg(-0.21); this.legR = leg(0.21);
     // tronco com padrão na frente
     const shirtMat = mat(c.shirt), front = shirtMaterial(c.shirt, c.pattern);
-    this.torso = new THREE.Mesh(BOX, [shirtMat, shirtMat, shirtMat, shirtMat, front, shirtMat]);
-    this.torso.scale.set(0.84, 0.8, 0.44); this.torso.position.set(0, 1.22, 0); b.add(this.torso);
+    this.torso = new THREE.Mesh(roundedGeo(0.84, 0.8, 0.44, 0.12), [shirtMat, shirtMat, shirtMat, shirtMat, front, shirtMat]);
+    this.torso.position.set(0, 1.22, 0); b.add(this.torso);
     // braços (pivô no ombro); mangas da cor da camisola, mãos da cor da pele
     const arm = (x) => { const p = new THREE.Group(); p.position.set(x, 1.58, 0); b.add(p);
-      box(p, 0.32, 0.46, 0.36, c.shirt, 0, -0.2, 0); box(p, 0.3, 0.3, 0.34, c.skin, 0, -0.56, 0); return p; };
+      box(p, 0.32, 0.48, 0.36, c.shirt, 0, -0.2, 0, null, 0.12); box(p, 0.28, 0.24, 0.3, c.skin, 0, -0.56, 0, null, 0.11); return p; };
     this.armL = arm(-0.59); this.armR = arm(0.59);
     // cabeça (grupo para o cabelo, chapéu e óculos)
     this.head = new THREE.Group(); this.head.position.set(0, 1.64, 0); b.add(this.head);
     const sk = mat(c.skin), fm = faceMaterial(c.face, c.skin);
-    const h = new THREE.Mesh(BOX, [sk, sk, sk, sk, fm, sk]); h.scale.set(0.62, 0.6, 0.6); h.position.y = 0.3; this.head.add(h);
+    const h = new THREE.Mesh(roundedGeo(0.62, 0.6, 0.6, 0.16), [sk, sk, sk, sk, fm, sk]); h.position.y = 0.3; this.head.add(h);
     this.buildHair(); this.buildHat(); this.buildGlasses(); this.buildBack();
   }
 
@@ -135,6 +152,30 @@ export class Avatar {
       case 'hair-mohawk': box(H, 0.66, 0.06, 0.64, darker(col), 0, 0.61, 0); for (let i = 0; i < 5; i++) box(H, 0.14, 0.34 - Math.abs(i - 2) * 0.05, 0.14, col, 0, 0.78, 0.24 - i * 0.12); break;
       case 'hair-topknot': box(H, 0.66, 0.16, 0.64, col, 0, 0.64, 0); box(H, 0.66, 0.36, 0.12, col, 0, 0.46, -0.28); box(H, 0.3, 0.3, 0.3, col, 0, 0.86, -0.04); box(H, 0.32, 0.06, 0.32, '#ff80ab', 0, 0.74, -0.04); break;
       case 'hair-bob': box(H, 0.68, 0.18, 0.66, col, 0, 0.64, 0); box(H, 0.7, 0.56, 0.14, col, 0, 0.36, -0.3); box(H, 0.1, 0.5, 0.52, col, -0.34, 0.36, -0.05); box(H, 0.1, 0.5, 0.52, col, 0.34, 0.36, -0.05); box(H, 0.66, 0.1, 0.08, col, 0, 0.56, 0.3); break;
+      case 'hair-curtain': // franja em cortina, risca ao meio
+        box(H, 0.7, 0.22, 0.68, col, 0, 0.64, -0.01, null, 0.1); box(H, 0.72, 0.62, 0.16, col, 0, 0.36, -0.29, null, 0.08);
+        [-1, 1].forEach((s) => { const f = box(H, 0.3, 0.3, 0.1, col, s * 0.17, 0.5, 0.3, null, 0.05); f.rotation.z = s * 0.45; box(H, 0.1, 0.5, 0.5, col, s * 0.35, 0.38, -0.02, null, 0.05); }); break;
+      case 'hair-twoblock': // volume em cima, lados curtos
+        box(H, 0.72, 0.26, 0.7, col, 0, 0.68, 0.01, null, 0.12); box(H, 0.64, 0.14, 0.1, col, 0.05, 0.56, 0.31, null, 0.05).rotation.z = -0.12;
+        [-1, 1].forEach((s) => box(H, 0.04, 0.26, 0.5, darker(col, 0.7), s * 0.32, 0.44, -0.05, null, 0.02)); box(H, 0.62, 0.3, 0.08, darker(col, 0.7), 0, 0.42, -0.31, null, 0.03); break;
+      case 'hair-longstraight': // liso comprido com franja reta
+        box(H, 0.7, 0.2, 0.68, col, 0, 0.65, 0, null, 0.1); box(H, 0.66, 0.16, 0.1, col, 0, 0.52, 0.3, null, 0.05);
+        box(H, 0.74, 1.05, 0.16, col, 0, 0.12, -0.3, null, 0.07); [-1, 1].forEach((s) => box(H, 0.1, 0.95, 0.46, col, s * 0.35, 0.16, -0.06, null, 0.05)); break;
+      case 'hair-wavy': // ondulado comprido
+        box(H, 0.72, 0.22, 0.7, col, 0, 0.65, 0, null, 0.11); [-1, 1].forEach((s) => box(H, 0.24, 0.18, 0.1, col, s * 0.18, 0.54, 0.3, null, 0.06).rotation.z = s * 0.3);
+        for (let i = 0; i < 5; i++) { const y = 0.42 - i * 0.2, off = Math.sin(i * 1.4) * 0.05; [-1, 1].forEach((s) => ball(H, 0.1, 0.13, 0.22, col, s * (0.36 + off), y, -0.06)); ball(H, 0.36, 0.13, 0.11, col, off, y, -0.31); } break;
+      case 'hair-highpony': // rabo de cavalo alto com franja
+        box(H, 0.7, 0.2, 0.68, col, 0, 0.64, 0, null, 0.1); box(H, 0.66, 0.14, 0.1, col, 0, 0.52, 0.3, null, 0.05); box(H, 0.66, 0.36, 0.12, col, 0, 0.44, -0.29, null, 0.05);
+        ball(H, 0.12, 0.1, 0.12, '#ec407a', 0, 0.8, -0.14); capsule(H, 0.11, 0.55, col, 0, 0.5, -0.42, 0.55); break;
+      case 'hair-wolf': // camadas desfiadas
+        box(H, 0.72, 0.24, 0.7, col, 0, 0.66, 0, null, 0.11);
+        for (let i = 0; i < 5; i++) { const x = -0.28 + i * 0.14; const t = box(H, 0.14, 0.2, 0.08, col, x, 0.5, 0.3, null, 0.04); t.rotation.z = (i - 2) * 0.12; }
+        [-1, 1].forEach((s) => { box(H, 0.1, 0.52, 0.48, col, s * 0.35, 0.34, -0.04, null, 0.05); box(H, 0.12, 0.22, 0.3, col, s * 0.34, 0.02, -0.14, null, 0.05); }); box(H, 0.7, 0.7, 0.14, col, 0, 0.26, -0.3, null, 0.06); break;
+      case 'hair-afro': ball(H, 0.5, 0.42, 0.46, col, 0, 0.62, -0.04); break;
+      case 'hair-braids': // tranças compridas
+        box(H, 0.7, 0.2, 0.68, col, 0, 0.64, 0, null, 0.1); box(H, 0.66, 0.36, 0.12, col, 0, 0.46, -0.29, null, 0.05);
+        [-1, 1].forEach((s) => { for (let i = 0; i < 6; i++) ball(H, 0.09, 0.08, 0.09, i % 2 ? darker(col, 0.85) : col, s * 0.36, 0.38 - i * 0.14, -0.08); ball(H, 0.07, 0.05, 0.07, '#ffeb3b', s * 0.36, -0.46, -0.08); }); break;
+      case 'hair-pixie': box(H, 0.68, 0.18, 0.66, col, 0, 0.64, 0, null, 0.1); box(H, 0.5, 0.14, 0.12, col, 0.1, 0.54, 0.3, null, 0.05).rotation.z = -0.3; box(H, 0.64, 0.28, 0.1, col, 0, 0.48, -0.29, null, 0.04); break;
       case 'hair-curly': for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) box(H, 0.28, 0.28, 0.28, (x + z) % 2 ? col : d, x * 0.24, 0.7 + (z === 1 ? -0.04 : 0), z * 0.22); [-0.36, 0.36].forEach((x) => box(H, 0.16, 0.4, 0.4, col, x, 0.46, -0.08)); box(H, 0.66, 0.4, 0.14, col, 0, 0.44, -0.3); break;
     }
   }

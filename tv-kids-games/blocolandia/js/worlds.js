@@ -1,6 +1,6 @@
 // Mundos da Blocolândia. Cada mundo devolve metadados usados pelo jogo e pelos jogadores simulados.
 import * as THREE from 'three';
-import { World, flat } from './engine.js';
+import { World, flat } from './engine.js?v=20261218a';
 
 export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 48, scale = 0.012 } = {}) {
   const c = document.createElement('canvas'); const g = c.getContext('2d'); g.font = `bold ${font}px sans-serif`;
@@ -14,34 +14,42 @@ export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 4
 const P = { grass: '#7cb342', stone: '#b0bec5', wood: '#a1887f', blue: '#42a5f5', pink: '#f06292', yellow: '#ffd54f', purple: '#9575cd', orange: '#ffb74d', ice: '#b3e5fc', red: '#ef5350', green: '#66bb6a', teal: '#4db6ac' };
 
 export const WORLDS = {
-  lobby: { name: 'Praça da Blocolândia', icon: '🏙️', sky: '#9fd8ff' },
-  obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 60 },
-  tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 60 },
-  race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0 },
-  hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0 },
-  build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0 },
+  lobby: { name: 'Praça da Blocolândia', icon: '⛲', sky: '#9fd8ff', desc: 'O ponto de encontro de todos os jogadores.' },
+  obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 60, desc: '6 fases de saltos por cima da lava.' },
+  tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 60, desc: 'Sobe a torre em espiral até ao topo.' },
+  race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0, desc: 'Corre contra os outros jogadores.' },
+  hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0, desc: 'Encontra toda a gente em 2 minutos.' },
+  build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0, desc: 'Constrói o que quiseres com blocos.' },
+  city: { name: 'Cidade Blocolândia', icon: '🏙️', sky: '#90caf9', reward: 0, desc: 'Uma cidade enorme para explorar, com 40 moedas escondidas.' },
+  giant: { name: 'Obby Gigante', icon: '🌋', sky: '#ffccbc', reward: 200, desc: '20 fases difíceis. Prémio de 200 moedas!' },
 };
 
 /* ---------------- Praça (lobby) ---------------- */
 export function buildLobby(scene, onPortal, onShop) {
   const w = new World(scene); w.id = 'lobby'; w.killY = -20;
-  w.block(0, -0.5, 0, 64, 1, 64, P.grass);
+  w.block(0, -0.5, 0, 104, 1, 104, P.grass);
   // caminhos e praça central
-  w.deco(0, 0.01, 0, 6, 0.02, 60, '#e0d6c8'); w.deco(0, 0.01, 0, 60, 0.02, 6, '#e0d6c8'); w.deco(0, 0.015, 0, 14, 0.02, 14, '#d7ccc8');
+  w.deco(0, 0.01, 0, 6, 0.02, 100, '#e0d6c8'); w.deco(0, 0.01, 0, 100, 0.02, 6, '#e0d6c8'); w.deco(0, 0.012, 30, 84, 0.02, 4, '#e0d6c8'); w.deco(0, 0.015, 0, 14, 0.02, 14, '#d7ccc8');
   // fonte
   w.block(0, 0.4, 0, 6, 0.8, 6, '#90a4ae'); w.deco(0, 0.82, 0, 5, 0.05, 5, '#4fc3f7'); w.block(0, 1.5, 0, 0.8, 2.2, 0.8, '#b0bec5'); w.deco(0, 2.8, 0, 2, 0.3, 2, '#81d4fa');
   // vedação à volta
-  [[0, 31.5, 64, 1], [0, -31.5, 64, 1], [31.5, 0, 1, 64], [-31.5, 0, 1, 64]].forEach(([x, z, sx, sz]) => w.block(x, 0.6, z, sx, 1.2, sz, '#8d6e63'));
+  [[0, 51.5, 104, 1], [0, -51.5, 104, 1], [51.5, 0, 1, 104], [-51.5, 0, 1, 104]].forEach(([x, z, sx, sz]) => w.block(x, 0.6, z, sx, 1.2, sz, '#8d6e63'));
   // árvores e bancos
-  [[-24, -24], [24, -24], [-24, 8], [24, 8], [-12, -26], [12, -26], [-27, -10], [27, -10], [-6, 28], [6, 28], [-18, 28], [18, 28]].forEach(([x, z]) => w.tree(x, z));
+  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, r = 44 + (i % 3) * 2; const x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 26 && Math.abs(x) < 46) continue; w.tree(x, z); }
+  [[-20, -20], [20, -20], [-30, 0], [30, 0], [-14, 12], [14, 12]].forEach(([x, z]) => w.tree(x, z));
+  // parque infantil: escorrega, baloiços e trampolins
+  w.block(-30, 1.5, -30, 3, 3, 3, '#ff7043'); w.block(-30, 0.6, -26.5, 3, 1.2, 4, '#ffca28'); w.block(-26, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.block(-22, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.deco(-24, 3.6, -32, 4.4, 0.3, 0.4, '#5d4037');
+  [[30, -30], [34, -26], [26, -26]].forEach(([x, z], i) => { const t = w.block(x, 0.25, z, 3, 0.5, 3, ['#e91e63', '#29b6f6', '#66bb6a'][i]); t.bouncy = true; });
+  // palco para dançar
+  w.block(0, 0.4, -34, 14, 0.8, 8, '#7e57c2'); const st = textSprite('🎤 Palco'); st.position.set(0, 3, -38); w.group.add(st);
   [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach(([x, z]) => { w.block(x, 0.35, z, 2.4, 0.2, 0.8, '#8d6e63'); w.deco(x, 0.15, z, 0.2, 0.3, 0.6, '#5d4037'); });
   // portais para os mundos
   const portals = [
-    { id: 'obby', x: -24, color: '#ff7043' }, { id: 'tower', x: -12, color: '#ab47bc' }, { id: 'race', x: 0, color: '#26a69a' },
-    { id: 'hide', x: 12, color: '#ffa000' }, { id: 'build', x: 24, color: '#1e88e5' },
+    { id: 'obby', x: -36, color: '#ff7043' }, { id: 'tower', x: -24, color: '#ab47bc' }, { id: 'race', x: -12, color: '#26a69a' },
+    { id: 'city', x: 0, color: '#3949ab' }, { id: 'hide', x: 12, color: '#ffa000' }, { id: 'build', x: 24, color: '#1e88e5' }, { id: 'giant', x: 36, color: '#d84315' },
   ];
   portals.forEach((pt) => {
-    const z = 22;
+    const z = 34;
     w.block(pt.x - 2.2, 2, z, 0.8, 4, 0.8, pt.color); w.block(pt.x + 2.2, 2, z, 0.8, 4, 0.8, pt.color); w.block(pt.x, 4.4, z, 5.2, 0.8, 0.8, pt.color);
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.9), new THREE.MeshBasicMaterial({ color: pt.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
     glow.position.set(pt.x, 2, z); w.group.add(glow); pt.glow = glow;
@@ -51,13 +59,13 @@ export function buildLobby(scene, onPortal, onShop) {
   });
   w.portals = portals;
   // loja / espelho de avatar
-  w.block(-22, 1.2, -4, 4, 2.4, 3, '#ffca28'); w.block(-22, 2.8, -4, 4.6, 0.4, 3.6, '#e53935');
-  const sl = textSprite('🛒 Loja de roupas'); sl.position.set(-22, 3.8, -4); w.group.add(sl);
-  w.deco(-22, 0.03, -1.4, 3, 0.04, 1.6, '#fff59d'); w.trigger(-22, 1, -1.6, 3, 2, 1.6, (who) => onShop(who));
+  w.block(-16, 1.2, -4, 4, 2.4, 3, '#ffca28'); w.block(-16, 2.8, -4, 4.6, 0.4, 3.6, '#e53935');
+  const sl = textSprite('🛒 Loja de roupas'); sl.position.set(-16, 3.8, -4); w.group.add(sl);
+  w.deco(-16, 0.03, -1.4, 3, 0.04, 1.6, '#fff59d'); w.trigger(-16, 1, -1.6, 3, 2, 1.6, (who) => onShop(who));
   // zonas onde os outros jogadores passeiam
-  w.wander = [[-26, -26, 26, 18]];
+  w.wander = [[-44, -44, 44, 28]];
   w.spawn.set(0, 0, -12);
-  w.points = portals.map((p) => new THREE.Vector3(p.x, 0, 22));
+  w.points = portals.map((p) => new THREE.Vector3(p.x, 0, 34));
   return w;
 }
 
@@ -173,5 +181,83 @@ export function buildBuild(scene) {
   w.remove = (s) => { w.placed.delete(`${s.cell.x},${s.cell.y},${s.cell.z}`); w.solids.splice(w.solids.indexOf(s), 1); w.group.remove(s.m); s.m.geometry.dispose(); };
   w.topAt = (x, z) => { let y = 0; for (const s of w.placed.values()) if (s.cell.x === x && s.cell.z === z) y = Math.max(y, s.cell.y + 1); return y; };
   w.wander = [[-17, -17, 18, 18]];
+  return w;
+}
+
+/* ---------------- Cidade (grande, para explorar) ---------------- */
+function winTex(color) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = color; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(180,220,255,.9)';
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) g.fillRect(8 + x * 30, 8 + y * 30, 18, 20);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function buildCity(scene) {
+  const w = new World(scene); w.id = 'city'; w.killY = -15; w.explore = true;
+  const S = 170; w.block(0, -0.5, 0, S, 1, S, '#9e9e9e');
+  [[0, S / 2 + 0.5, S, 1], [0, -S / 2 - 0.5, S, 1], [S / 2 + 0.5, 0, 1, S], [-S / 2 - 0.5, 0, 1, S]].forEach(([x, z, sx, sz]) => w.block(x, 1, z, sx, 2, sz, '#616161'));
+  const roads = [-40, 0, 40];
+  roads.forEach((r) => { w.deco(r, 0.01, 0, 8, 0.02, S, '#424242'); w.deco(0, 0.011, r, S, 0.02, 8, '#424242'); for (let k = -80; k < 80; k += 6) { w.deco(r, 0.02, k, 0.3, 0.02, 2.5, '#fff59d'); w.deco(k, 0.021, r, 2.5, 0.02, 0.3, '#fff59d'); } });
+  const cols = ['#ef9a9a', '#90caf9', '#a5d6a7', '#ffe082', '#ce93d8', '#ffab91', '#b0bec5', '#80cbc4'];
+  const blocks = [-80, -40, 0, 40, 80]; let n = 0; const rnd = (() => { let x = 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
+  for (let i = 0; i < blocks.length - 1; i++) for (let j = 0; j < blocks.length - 1; j++) {
+    const cx = (blocks[i] + blocks[i + 1]) / 2, cz = (blocks[j] + blocks[j + 1]) / 2;
+    if (cx === -20 + 0 && false) continue;
+    if (Math.abs(cx) === 20 && Math.abs(cz) === 20) { // parque no centro
+      w.block(cx, 0.05, cz, 30, 0.1, 30, '#7cb342'); w.tree(cx - 8, cz - 8); w.tree(cx + 8, cz + 6); w.tree(cx - 6, cz + 9);
+      w.deco(cx + 3, 0.12, cz - 4, 9, 0.1, 6, '#4fc3f7'); w.coin(cx, 1, cz); n++; continue;
+    }
+    for (let b = 0; b < 4; b++) {
+      const bx = cx + (b % 2 ? 7 : -7), bz = cz + (b < 2 ? 7 : -7), h = 4 + Math.floor(rnd() * 5) * 4, col = cols[(i * 4 + j + b) % cols.length];
+      const m = new THREE.MeshLambertMaterial({ map: winTex(col) }); m.map.repeat.set(3, h / 3);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(11, h, 11), m); mesh.position.set(bx, h / 2, bz); w.group.add(mesh);
+      w.solids.push({ m: mesh, x: bx, y: h / 2, z: bz, w: 11, h, d: 11, dx: 0, dy: 0, dz: 0, top: h });
+      w.deco(bx, h + 0.15, bz, 11.2, 0.3, 11.2, '#757575');
+      // escadas exteriores para subir ao telhado em alguns prédios
+      if ((i + j + b) % 3 === 0) { for (let k = 0; k < h; k++) { const second = k >= 10; w.block(bx + (second ? 7.6 : 6.2), k + 0.5, second ? bz + 4 - (k - 10) : bz - 5 + k, 1.4, 1, 1.2, '#ffca28'); } w.coin(bx, h + 1, bz); n++; }
+      else if (rnd() < 0.5) { w.coin(bx + 6.6, 1, bz + 6.6); n++; }
+    }
+  }
+  // carros a circular
+  const cars = [];
+  for (let k = 0; k < 10; k++) {
+    const g = new THREE.Group(); const c = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#fafafa'][k % 5];
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 3.6), flat(c)); body.position.y = 0.7; const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 1.8), flat('#b3e5fc')); top.position.set(0, 1.4, -0.2);
+    g.add(body, top); [[-0.9, 1.1], [0.9, 1.1], [-0.9, -1.1], [0.9, -1.1]].forEach(([x, z]) => { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 12), flat('#212121')); wh.rotation.z = Math.PI / 2; wh.position.set(x, 0.35, z); g.add(wh); });
+    w.group.add(g); cars.push({ g, road: roads[k % 3], axis: k % 2 ? 'x' : 'z', off: k * 37, speed: 9 + (k % 3) * 2, lane: k % 4 < 2 ? 2 : -2 });
+  }
+  w.onUpdate = (dt, t) => cars.forEach((c) => { const pos = ((t * c.speed + c.off) % S) - S / 2; if (c.axis === 'z') { c.g.position.set(c.road + c.lane, 0, pos); c.g.rotation.y = 0; } else { c.g.position.set(pos, 0, c.road + c.lane); c.g.rotation.y = Math.PI / 2; } });
+  for (let k = n; k < 40; k++) w.coin(-75 + (k * 37) % 150, 1, -75 + (k * 53) % 150);
+  w.totalCoins = w.coins.length;
+  w.spawn.set(-20, 0.1, -7);
+  w.wander = [[-75, -75, 75, 75]];
+  return w;
+}
+
+/* ---------------- Obby Gigante (20 fases) ---------------- */
+export function buildGiant(scene) {
+  const w = new World(scene); w.id = 'giant'; w.killY = -14;
+  let x = 0, y = 0, z = 0; const rnd = (() => { let s = 12345; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  w.block(0, -0.5, 0, 10, 1, 10, P.grass); w.spawn.set(0, 0, -2); z = 5;
+  const cols = [P.red, P.orange, P.yellow, P.green, P.blue, P.purple, P.pink, P.teal];
+  const types = ['gaps', 'narrow', 'zig', 'mover', 'sweep', 'stairs', 'ymove', 'tiny'];
+  for (let st = 0; st < 20; st++) {
+    const col = cols[st % cols.length], t = types[st < 3 ? st : Math.floor(rnd() * types.length)];
+    const top = y; // topo atual
+    switch (t) {
+      case 'gaps': for (let k = 0; k < 4; k++) { z += 2.6 + Math.min(1.2, st * 0.06); w.plat(x, top - 0.5, z + 1.25, 2.5, 1, 2.5, col); z += 2.5; } break;
+      case 'narrow': z += 1.5; w.plat(x, top - 0.5, z + 4, 1.1, 1, 8, P.stone); w.lava(x, top + 0.25, z + 4, 1.1, 0.5, 0.5); z += 8; break;
+      case 'zig': for (let k = 0; k < 4; k++) { z += 2.2; const nx = x + (k % 2 ? 1.6 : -1.6); y += 0.7; w.plat(nx, y - 0.5, z + 1.1, 2.2, 1, 2.2, col); z += 2.2; } x = 0; z += 2; w.plat(0, y - 0.5, z + 1, 2.4, 1, 2, col); z += 2; break;
+      case 'mover': z += 2.4; w.mover(x, top - 0.5, z + 1.5, 2.8, 1, 2.8, col, rnd() < 0.5 ? 'x' : 'z', 2.2, 1.1 + st * 0.03); z += 3; z += 2.4; w.plat(x, top - 0.5, z + 1.5, 3, 1, 3, P.stone); z += 3; break;
+      case 'sweep': z += 1; w.plat(x, top - 0.5, z + 5, 6, 1, 10, P.stone); w.lava(x, top + 0.3, z + 3, 1, 0.6, 1, { axis: 'x', amp: 2.4, speed: 2 + st * 0.05 }); w.lava(x, top + 0.3, z + 7, 1, 0.6, 1, { axis: 'x', amp: 2.4, speed: 2 + st * 0.05, phase: Math.PI }); z += 10; break;
+      case 'stairs': for (let k = 0; k < 5; k++) { z += 1.2; y += 0.9; w.plat(x, y - 0.5, z + 1, 2, 1, 2, col); z += 2; } break;
+      case 'ymove': z += 2; w.mover(x, top + 0.3, z + 1.4, 2.6, 1, 2.6, col, 'y', 1.2, 1.1); z += 2.8; z += 2.2; y += 1.6; w.plat(x, y - 0.5, z + 1.4, 2.8, 1, 2.8, col); z += 2.8; break;
+      case 'tiny': for (let k = 0; k < 5; k++) { z += 2.4; w.plat(x + (rnd() - 0.5) * 2, top - 0.5, z + 0.7, 1.4, 1, 1.4, col); z += 1.4; } x = 0; break;
+    }
+    z += 2; w.plat(0, y - 0.5, z + 2, 4, 1, 4, P.green); if (st % 2 === 0) w.coin(0, y + 1.2, z + 2, 10);
+    if (st < 19) w.checkpoint(0, y, z + 2); z += 4;
+  }
+  w.plat(0, y - 0.5, z + 4, 8, 1, 8, '#fafafa'); w.finish(0, y, z + 5);
+  w.lava(0, -6, z / 2, 70, 0.6, z + 40);
+  w.stages = w.checkpoints.length + 1;
   return w;
 }

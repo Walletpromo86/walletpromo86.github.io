@@ -1,5 +1,5 @@
 // Catálogo de itens do avatar — todos desenhados de raiz para a Blocolândia.
-import { EYES, MOUTHS } from './face.js?v=20261220d';
+import { EYES, MOUTHS } from './face.js?v=20261220f';
 
 export const SKINS = ['#ffe3c8', '#ffdbac', '#f6c99b', '#f1c27d', '#e0ac69', '#c68642', '#a86b3c', '#8d5524', '#6b4226', '#4e2f1a', '#fff1e6', '#f3d2c1'];
 export const HAIR_COLORS = ['#2b1d0e', '#5a3825', '#8b5a2b', '#a0522d', '#d2a15c', '#f2d27a', '#fff3b0', '#d84315', '#ff8a65', '#111111', '#e91e63', '#f8bbd0', '#ba68c8', '#7e57c2', '#29b6f6', '#26a69a', '#b0bec5', '#fafafa'];

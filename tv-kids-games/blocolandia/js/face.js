@@ -1,7 +1,7 @@
 // Cara desenhada (olhos + boca + acessórios pintados), em estilo de desenho animado.
 // O desenho é feito numa "casca" esférica à frente da cabeça; as coordenadas abaixo são virtuais
 // (já corrigidas da distorção da esfera): centro x=128, olhos em y≈128, boca em y≈188.
-import { texMat } from './toon.js?v=20261220d';
+import { texMat } from './toon.js?v=20261220f';
 
 export const EYES = [
   ['eyes-round', 'Redondos', '👀'], ['eyes-big', 'Grandes brilhantes', '🥺'], ['eyes-happy', 'Felizes ^^', '😊'], ['eyes-wink', 'Piscar', '😉'],

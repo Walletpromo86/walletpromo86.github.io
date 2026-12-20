@@ -1,9 +1,9 @@
 // Personagem em estilo de desenho animado: formas redondas, sombreado em tons e contorno escuro.
 import * as THREE from 'three';
-import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220d';
-import { faceMaterial, FACE_ACCS } from './face.js?v=20261220d';
-import { buildGearModel, gearItem } from './gear.js?v=20261220d';
-import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220d';
+import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220f';
+import { faceMaterial, FACE_ACCS } from './face.js?v=20261220f';
+import { buildGearModel, gearItem } from './gear.js?v=20261220f';
+import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220f';
 
 export const R = 0.42, HC = 0.36; // raio da cabeça e centro (no grupo da cabeça)
 const HEAD_Y = 1.62, HIP_Y = 0.78;
@@ -115,7 +115,7 @@ const HAIR_TOP = { 'hair-none': 0.74, 'hair-afro': 1.0, 'hair-curly': 0.9, 'hair
 export class Avatar {
   constructor(cfg, name) {
     this.root = new THREE.Group();
-    this.body = new THREE.Group(); this.root.add(this.body);
+    this.body = new THREE.Group(); this.body.rotation.order = 'YXZ'; this.root.add(this.body);
     this.cfg = { ...cfg };
     this.build();
     if (name) this.setName(name);
@@ -339,6 +339,12 @@ export class Avatar {
     else { m.position.set(0.05, -0.6, 0.06); m.rotation.x = Math.PI / 2; this.armR.add(m); this.feetItem = false; }
   }
   useAnim() { this.anim.useT = 0.35; }
+  /** Estrelinhas à volta da cabeça (ficou tonto). */
+  setDizzy(secs) {
+    this.dizzyT = Math.max(this.dizzyT || 0, secs);
+    if (!this.stars) { this.stars = new THREE.Group(); for (let i = 0; i < 3; i++) { const s = shape(this.stars, starShape(0.11), '#ffd600', 0.02, 0.012); s.position.set(Math.cos(i * 2.09) * 0.45, 0, Math.sin(i * 2.09) * 0.45); } inkAll(this.stars); }
+    if (this.stars.parent !== this.head) { this.head.add(this.stars); this.stars.position.y = 1.0; }
+  }
   setInk(on) { if (this._ink === on) return; this._ink = on; this.root.traverse((o) => { if (o.userData.hull) o.visible = on; }); }
 
   setName(name, color = 'rgba(0,0,0,.45)') {
@@ -350,19 +356,21 @@ export class Avatar {
     this.bubble = labelSprite(text, { bg: 'rgba(255,255,255,.95)', fg: '#222', font: 32, maxW: 360 });
     this.bubble.position.y = 3.5; this.root.add(this.bubble); this.bubbleT = secs;
   }
-  emote(kind) { this.anim.emote = kind; this.anim.emoteT = kind === 'sit' ? 1e9 : 3.2; }
+  emote(kind) { this.anim.emote = kind; this.anim.emoteT = kind === 'sit' ? 1e9 : kind === 'fall' ? 1.4 : kind === 'ko' ? 2.8 : 3.2; this.anim.fallT = 0; }
 
   /** Atualiza a pose. state: { speed, grounded, vy } */
   update(dt, st) {
     const a = this.anim; a.t += dt;
     if (this.bubble) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.root.remove(this.bubble); this.bubble = null; } }
-    if (st.speed > 0.5 || !st.grounded) a.emote = null;
+    if ((st.speed > 0.5 || !st.grounded) && a.emote !== 'fall' && a.emote !== 'ko') a.emote = null;
     if (a.emote) { a.emoteT -= dt; if (a.emoteT <= 0) a.emote = null; }
+    if (a.emote !== 'fall' && a.emote !== 'ko') a.fallT = 0;
     const L = this.legL, R2 = this.legR, AL = this.armL, AR = this.armR, b = this.body, t = a.t;
-    [L, R2, AL, AR].forEach((p) => p.rotation.set(0, 0, 0)); b.position.y = 0; this.head.rotation.set(0, 0, 0);
+    [L, R2, AL, AR].forEach((p) => p.rotation.set(0, 0, 0)); b.position.y = 0; b.rotation.x = 0; this.head.rotation.set(0, 0, 0);
     if (a.emote === 'wave') { AR.rotation.z = 2.6 + Math.sin(t * 10) * 0.35; this.head.rotation.z = -0.1; }
     else if (a.emote === 'dance') { const s = Math.sin(t * 8); AL.rotation.z = -1.2 - s * 0.6; AR.rotation.z = 1.2 - s * 0.6; L.rotation.x = s * 0.4; R2.rotation.x = -s * 0.4; b.position.y = Math.abs(s) * 0.12; this.head.rotation.z = s * 0.15; }
     else if (a.emote === 'cheer') { AL.rotation.z = -2.7; AR.rotation.z = 2.7; b.position.y = Math.abs(Math.sin(t * 7)) * 0.3; }
+    else if (a.emote === 'fall' || a.emote === 'ko') { const k = Math.min(1, (a.fallT = (a.fallT || 0) + dt) * 6); b.rotation.x = -1.35 * k; b.position.y = 0.32 * k; AL.rotation.z = -1.6; AR.rotation.z = 1.6; L.rotation.x = 0.5; R2.rotation.x = 0.2 + Math.sin(t * 9) * 0.2; }
     else if (a.emote === 'sit') { L.rotation.x = -1.5; R2.rotation.x = -1.5; b.position.y = -0.6; AL.rotation.x = -0.3; AR.rotation.x = -0.3; }
     else if (!st.grounded) { AL.rotation.z = -2.5; AR.rotation.z = 2.5; L.rotation.x = st.vy > 0 ? 0.5 : -0.3; R2.rotation.x = st.vy > 0 ? -0.3 : 0.4; }
     else if (st.speed > 0.3) { const s = Math.sin(t * 11) * Math.min(1, st.speed / 6) * 0.8; L.rotation.x = s; R2.rotation.x = -s; AL.rotation.x = -s; AR.rotation.x = s; b.position.y = Math.abs(Math.cos(t * 11)) * 0.06; this.head.rotation.z = Math.sin(t * 5.5) * 0.04; }
@@ -371,7 +379,8 @@ export class Avatar {
     if (a.useT > 0) a.useT -= dt;
     if (this.feetItem) b.position.y += 0.12 + Math.sin(t * 3) * 0.04;
     if (this.wings) this.wings.forEach((w) => { w.rotation.y = w.userData.side * (0.4 + Math.sin(t * (st.grounded ? 3 : 14)) * 0.25); });
-    if (this.flame) this.flame.forEach((f) => { f.visible = !st.grounded; f.scale.y = 0.8 + Math.random() * 0.6; });
+    if (this.stars) { if (this.dizzyT > 0) { this.dizzyT -= dt; this.stars.visible = true; this.stars.rotation.y += dt * 5; this.head.rotation.z = Math.sin(t * 6) * 0.15; } else this.stars.visible = false; }
+    if (this.flame) this.flame.forEach((f) => { f.visible = st.jet ?? !st.grounded; f.scale.y = 0.8 + Math.random() * 0.6; });
     if (this.balloon) this.balloon.position.x = 0.5 + Math.sin(t * 1.5) * 0.08;
     if (this.cape) this.cape.rotation.x = -(0.1 + Math.min(0.9, st.speed * 0.1) + (st.grounded ? 0 : 0.4));
     if (this.tail) this.tail.rotation.y = Math.sin(t * 3) * 0.25;

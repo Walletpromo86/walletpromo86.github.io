@@ -96,6 +96,7 @@ export class World {
   }
   /** Ventoinha: coluna de vento que faz voar para cima. */
   fan(x, y, z, w, d, h, power = 44) {
+    h += 1.5; // a coluna passa sempre um pouco acima da plataforma de chegada
     const base = this.plat(x, y - 0.25, z, w + 0.6, 0.5, d + 0.6, '#78909c');
     const blades = new THREE.Group(); blades.position.set(x, y + 0.05, z); this.group.add(blades);
     for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(BOX, flat('#eceff1')); b.scale.set(Math.min(w, d) * 0.45, 0.06, 0.35); b.position.x = Math.min(w, d) * 0.22; const p = new THREE.Group(); p.rotation.y = i * 2.094; p.add(b); blades.add(p); }
@@ -172,7 +173,7 @@ export const HW = 0.38, HH = 1.0, GRAV = -28, JUMP = 11.2, SPEED = 6.5;
 
 /** Corpo físico de uma personagem (posição = centro). */
 export class Body {
-  constructor(x = 0, y = 1, z = 0) { this.p = new THREE.Vector3(x, y, z); this.v = new THREE.Vector3(); this.ground = null; this.face = 0; this.speedMul = 1; this.fly = 0; this.glide = false; this.airJumps = 0; this.airLeft = 0; this.jumpMul = 1; this.gravMul = 1; this.glideV = 2.6; }
+  constructor(x = 0, y = 1, z = 0) { this.p = new THREE.Vector3(x, y, z); this.v = new THREE.Vector3(); this.ground = null; this.face = 0; this.speedMul = 1; this.fly = 0; this.glide = false; this.airJumps = 0; this.airLeft = 0; this.jumpMul = 1; this.gravMul = 1; this.glideV = 2.6; this.jet = false; this.fuel = 2.5; this.shield = 0; }
   overlap(s) { return Math.abs(this.p.x - s.x) < HW + s.w / 2 && Math.abs(this.p.y - s.y) < HH + s.h / 2 && Math.abs(this.p.z - s.z) < HW + s.d / 2; }
 
   /** dir: {x,z} pedido (comprimento até 1); devolve 'lava' | 'fell' | null */
@@ -183,16 +184,20 @@ export class Body {
     if (this.fly > 0) this.fly -= dt;
     const len = Math.min(1, Math.hypot(dir.x, dir.z)); const target = SPEED * this.speedMul * len;
     const nx = len > 0 ? dir.x / Math.hypot(dir.x, dir.z) : 0, nz = len > 0 ? dir.z / Math.hypot(dir.x, dir.z) : 0;
-    const acc = this.ground ? 14 : 6;
+    const acc = this.ground ? 14 : this.inFanPrev ? 11 : 6;
     V.x += (nx * target - V.x) * Math.min(1, acc * dt); V.z += (nz * target - V.z) * Math.min(1, acc * dt);
     if (len > 0.1) this.face = Math.atan2(nx, nz);
     let jumped = false;
     if (jump && this.ground) { V.y = JUMP * this.jumpMul; this.ground = null; jumped = true; }
+    else if (jump && this.inFanPrev) { V.y = Math.max(V.y, JUMP * this.jumpMul); jumped = true; }
     else if (jump && this.airLeft > 0 && this.fly <= 0) { V.y = JUMP * 0.95; this.airLeft--; jumped = true; this.airJumped = true; }
     // escadas
     for (const c of world.climbs) if (Math.abs(P.x - c.x) < c.w / 2 && Math.abs(P.z - c.z) < c.d / 2 && this.p.y - HH > c.y - 0.3 && this.p.y - HH < c.y + c.h) { this.climbing = true; if (len > 0.1 || held) V.y = 5; else V.y = Math.max(V.y, 0); }
     // vento das ventoinhas
     for (const f of world.fans) { const feet = P.y - HH; if (Math.abs(P.x - f.x) < f.w / 2 && Math.abs(P.z - f.z) < f.d / 2 && feet > f.y - 0.4 && feet < f.y + f.h) { this.inFan = f; V.y = Math.min(11, V.y + f.power * dt); } }
+    // mochila foguete: segurar o salto no ar dá impulso (o combustível recarrega no chão)
+    this.jetting = false;
+    if (this.jet && !this.climbing && this.fly <= 0) { if (this.ground) this.fuel = Math.min(2.5, this.fuel + dt * 1.5); else if (held && this.fuel > 0) { if (V.y < 8.5) V.y = Math.min(8.5, V.y + 60 * dt); this.fuel -= dt; this.jetting = true; } }
     if (!this.climbing) {
       if (this.fly > 0) { V.y += GRAV * 0.35 * dt; if (held) V.y = Math.min(7, V.y + 34 * dt); V.y = Math.max(-3.5, V.y); }
       else { V.y = Math.max(-30, V.y + GRAV * this.gravMul * dt); if (this.glide && held && V.y < -this.glideV && !this.inFan) V.y = -this.glideV; }
@@ -215,6 +220,7 @@ export class Body {
       if (dd < HW + 0.25) { const side = (Math.sign(t) || 1) * Math.sign(sp.speed); const tx = -Math.sin(sp.a) * side, tz = Math.cos(sp.a) * side; const k = Math.min(1, Math.abs(t) + 0.4);
         V.x = (qx / (dd || 1)) * 5 + tx * 9 * k; V.z = (qz / (dd || 1)) * 5 + tz * 9 * k; V.y = 6.5; this.ground = null; this.knocked = true; P.x += (qx / (dd || 1)) * 0.2; P.z += (qz / (dd || 1)) * 0.2; }
     }
+    this.inFanPrev = this.inFan;
     this.jumped = jumped;
     for (const l of world.lavas) if (Math.abs(P.x - l.x) < HW + l.w / 2 - 0.05 && Math.abs(P.y - l.y) < HH + l.h / 2 - 0.05 && Math.abs(P.z - l.z) < HW + l.d / 2 - 0.05) return 'lava';
     if (P.y < world.killY) return 'fell';

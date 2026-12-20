@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220d';
-import { Body, HH } from './engine.js?v=20261220d';
-import { randomAvatar } from './items.js?v=20261220d';
+import { Avatar } from './avatar.js?v=20261220f';
+import { Body, HH } from './engine.js?v=20261220f';
+import { randomAvatar } from './items.js?v=20261220f';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
@@ -54,7 +54,9 @@ export class Bot {
       const txt = near && Math.random() < 0.35 ? pick(SAY.greet).replace('{n}', ctx.playerName) : pick(SAY[w.id] || SAY.lobby);
       this.say(txt, ctx);
     }
-    if (w.race && !ctx.raceStarted) { dir = { x: 0, z: 0 }; }
+    if (this.stun > 0) { this.stun -= dt; dir = { x: 0, z: 0 }; }
+    else if (this.anger > 0 && !this.hiding) ({ dir, jump } = this.angryBrain(dt, ctx));
+    else if (w.race && !ctx.raceStarted) { dir = { x: 0, z: 0 }; }
     else if (w.hide) ({ dir, jump } = this.hideBrain(dt, ctx));
     else if (w.build) { ({ dir, jump } = this.lobbyBrain(dt, ctx)); this.buildT = (this.buildT ?? 8 + Math.random() * 20) - dt; if (this.buildT <= 0) { this.buildT = 15 + Math.random() * 25; ctx.botBuild?.(this); } }
     else if (w.id === 'lobby' || w.explore) ({ dir, jump } = this.lobbyBrain(dt, ctx));
@@ -66,6 +68,30 @@ export class Bot {
     this.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
     let dr = B.face - this.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.avatar.body.rotation.y += dr * 0.2;
     this.avatar.update(dt, { speed: Math.hypot(B.v.x, B.v.z), grounded: !!B.ground, vy: B.v.y });
+  }
+
+  /** Levou com um brinquedo/poder: cai, refila e às vezes contra-ataca. */
+  hurt(kind, ctx) {
+    if (this.gone) return; this.hp = (this.hp ?? 4) - 1; const a = this.avatar;
+    if (this.hp <= 0) { this.hp = 4; a.emote('ko'); a.setDizzy(3); this.stun = 2.8; this.say(pick(['chega!! 😵‍💫', 'ko… 💫', 'estou tonto 😵', 'já não aguento 😂']), ctx); this.anger = 0; a.setHeld(null); return; }
+    a.emote('fall'); a.setDizzy(1.6); this.stun = 1.3;
+    if (Math.random() < 0.8) setTimeout(() => !this.gone && this.say(pick(['ai! 😣', 'ei!! não vale!', 'porque é que fizeste isso?! 😤', 'ui, doeu 😖', 'vais ver! 😠', 'para lá com isso!', 'aaai o meu rabo 😂']), ctx), 350);
+    if (!this.anger && Math.random() < 0.6) { this.anger = 7 + Math.random() * 4; this.atkCd = 1.6; this.weapon = pick(['g-sword', 'g-hammer', 'g-water', 'g-snow', 'g-bubble']); setTimeout(() => { if (!this.gone && this.anger > 0) { a.setHeld(this.weapon); this.say(pick(['agora é a minha vez! 😈', 'toma lá!', 'vou-te apanhar!', 'contra-ataque!! ⚔️']), ctx); } }, 1400); }
+  }
+  /** Zangado: persegue a jogadora e ataca de volta (com brinquedos). */
+  angryBrain(dt, ctx) {
+    const B = this.body, P = ctx.player; this.anger -= dt; this.atkCd = (this.atkCd || 0) - dt;
+    if (this.anger <= 0 || !P || ctx.playerHidden) { this.anger = 0; this.avatar.setHeld(null); if (Math.random() < 0.6) this.say(pick(['pronto, estamos quites 😄', 'ok ok, paz ✌️', 'hehe foi giro', 'amigos outra vez?']), ctx); return { dir: { x: 0, z: 0 }, jump: false }; }
+    const dx = P.p.x - B.p.x, dz = P.p.z - B.p.z, d = Math.hypot(dx, dz) || 1; const ranged = ['g-water', 'g-snow', 'g-bubble'].includes(this.weapon);
+    B.face = Math.atan2(dx, dz);
+    if (this.atkCd <= 0 && this.avatar.held) {
+      if (!ranged && d < 2 && Math.abs(P.p.y - B.p.y) < 2) { this.atkCd = 1.5; this.avatar.useAnim(); ctx.botAttack?.(this, this.weapon === 'g-hammer' ? 'hammer' : 'sword'); }
+      else if (ranged && d < 9) { this.atkCd = 1.4; this.avatar.useAnim(); ctx.botShoot?.(this, this.weapon); }
+    }
+    const want = ranged ? 5 : 1.4; const go = d > want ? 1 : 0;
+    let jump = P.p.y > B.p.y + 1 && !!B.ground && Math.random() < 0.1;
+    if (B.p.distanceTo(this.lastPos) < dt * 1.5 && go) { this.stuck += dt; if (this.stuck > 0.6) jump = true; } else this.stuck = 0; this.lastPos.copy(B.p);
+    return { dir: { x: dx / d * go, z: dz / d * go }, jump };
   }
 
   onFail(ctx) {

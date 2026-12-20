@@ -1,7 +1,7 @@
 // Mundos grandes: Vila (bairro com casas, escola, hospital, lojas, carros) e Parque de Diversões.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261220g';
-import { textSprite } from './worlds.js?v=20261220g';
+import { World, flat } from './engine.js?v=20261220j';
+import { textSprite } from './worlds.js?v=20261220j';
 
 /* ---------------- peças reutilizáveis ---------------- */
 export function carModel(color, kind = 'car') {

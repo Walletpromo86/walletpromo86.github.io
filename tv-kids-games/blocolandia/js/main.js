@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220g';
-import { Body, HH } from './engine.js?v=20261220g';
-import { buildTown, buildPark } from './worlds2.js?v=20261220g';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, buildFloors, BUILD_COLORS } from './worlds.js?v=20261220g';
-import { POWERS, EFFECTS, power, effect, Aura } from './magic.js?v=20261220g';
-import { GEAR, gearItem, buildGearModel } from './gear.js?v=20261220g';
-import { Bot, NAMES } from './bots.js?v=20261220g';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220g';
-import { buildPetModel, buildPetHat } from './extras.js?v=20261220g';
-import { Net, newCode } from './net.js?v=20261220g';
-import { inkAll, disposeOwn } from './toon.js?v=20261220g';
+import { Avatar } from './avatar.js?v=20261220j';
+import { Body, HH } from './engine.js?v=20261220j';
+import { buildTown, buildPark } from './worlds2.js?v=20261220j';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, buildFloors, BUILD_COLORS } from './worlds.js?v=20261220j';
+import { POWERS, EFFECTS, power, effect, Aura } from './magic.js?v=20261220j';
+import { GEAR, gearItem, buildGearModel } from './gear.js?v=20261220j';
+import { Bot, NAMES } from './bots.js?v=20261220j';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220j';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261220j';
+import { Net, newCode } from './net.js?v=20261220j';
+import { inkAll, disposeOwn } from './toon.js?v=20261220j';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -67,6 +67,8 @@ const ctx = {
   botAttack: (b, kind) => hitByBot(b, kind),
   botShoot: (b, kind) => botShoot(b, kind),
   get playerSafe() { return mode !== 'play'; },
+  otherIntruder: (b) => bots.find((x) => x.intruder && x !== b && !x.gone),
+  intruderKO: (b) => { save.coins += 15; store(); updCoins(); sfx.win(); toast('🏆 Derrotaste o intruso! +15 🪙 — vai-se embora a fugir', 2500); },
   get graceIntr() { return performance.now() - worldStart < 9000 || (me.stun > 0) || (me.koGrace || 0) > performance.now(); },
   puff: (p) => { myAura.burst('💨', p.clone(), 10, 2.5, 0.8, 0.6); myAura.burst('😈', p.clone().add(new THREE.Vector3(0, 1, 0)), 3, 1.5, 1, 0.6); },
   intruderSpot: (b, dist = 11) => { // um sítio com chão perto da jogadora (atrás dela)
@@ -104,7 +106,7 @@ function spawnBot(opts = {}) {
   const b = new Bot(scene, world, name, { ...opts, avatar: fa[name], friend: save.friends.includes(name) });
   if (b.friend) b.avatar.setName('⭐ ' + name, 'rgba(46,125,50,.65)');
   if (world.race) b.lane = -4.5 + (bots.length % 6) * 1.8;
-  if (opts.intruder) { b.intruder = true; b.body.speedMul = 0.84; b.avatar.setName('😈 Intruso', 'rgba(198,40,40,.92)'); b.lost = 0; }
+  if (opts.intruder) { b.intruder = true; b.body.speedMul = 0.78; b.hp = 3; b.home = (opts.at || b.body.p).clone(); b.avatar.setName('😈 Intruso', 'rgba(198,40,40,.92)'); b.lost = 0; }
   bots.push(b); updServer(); return b;
 }
 const hiders = () => bots.filter((b) => !b.intruder);
@@ -114,8 +116,12 @@ function villainAvatar() {
 }
 function spawnIntruders() {
   if (save.noIntruders || !world || world.build) return;
-  for (let i = 0; i < 2; i++) { const sp = ctx.intruderSpot(null, 22) || world.spawn.clone().add(new THREE.Vector3(i ? 6 : -6, 0, 8));
-    spawnBot({ intruder: true, name: 'Intruso' + (i + 1), avatar: villainAvatar(), at: sp }); }
+  // dois cantos opostos do mundo, longe do início e um do outro
+  const S = world.spawn, cands = [];
+  for (const r of [45, 35, 26, 18]) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; const g = world.groundBelow(x, z, S.y + 12); if (g.top > -50 && g.top < S.y + 10) cands.push(new THREE.Vector3(x, g.top + HH + 0.05, z)); }
+  let p1 = cands[0], p2 = null, bd = 0;
+  for (const c of cands) for (const e of cands) { const dd = c.distanceTo(e); if (dd > bd) { bd = dd; p1 = c; p2 = e; } if (bd > 60) break; }
+  [p1 || S.clone().add(new THREE.Vector3(-20, 0, 20)), p2 || S.clone().add(new THREE.Vector3(20, 0, -20))].forEach((sp, i) => spawnBot({ intruder: true, name: 'Intruso' + (i + 1), avatar: villainAvatar(), at: sp }));
 }
 let joinTimer = null;
 function scheduleJoin() {
@@ -123,7 +129,7 @@ function scheduleJoin() {
   joinTimer = setTimeout(() => {
     if (!world || world.race) return;
     if (bots.filter((x) => !x.intruder).length < botCount(world.id)) { const b = spawnBot(); sysMsg(`${b.name} entrou no jogo`); }
-    if (world.id === 'lobby' && !save.noBots && Math.random() < 0.4 && bots.length > 5) { const b = rnd(bots); b.say?.(rnd(['adeus!', 'xau xau', 'vou jogar obby']), ctx); setTimeout(() => b.leave(ctx), 1500); }
+    if (world.id === 'lobby' && !save.noBots && Math.random() < 0.4 && bots.length > 5) { const b = rnd(hiders()); b.say?.(rnd(['adeus!', 'xau xau', 'vou jogar obby']), ctx); setTimeout(() => b.leave(ctx), 1500); }
     scheduleJoin();
   }, 14000 + Math.random() * 20000);
 }
@@ -514,7 +520,7 @@ const _load = loadWorld; // remover o pedestal ao entrar num mundo
 window.__bl = { get info() { return renderer.info.render; }, get bots() { return bots; }, get world() { return world; }, me, save, loadWorld: (id) => { if (titleScene.g) { scene.remove(titleScene.g); titleScene.g = null; } _load(id); } };
 $('bPlay').onclick = () => {
   audio();
-  const go = () => { show('title', false); window.__bl.loadWorld('lobby'); };
+  const go = () => { show('title', false); save.coins = (save.coins || 0) + 100; store(); updCoins(); window.__bl.loadWorld('lobby'); setTimeout(() => { toast('🎁 Bónus de entrada: +100 moedas!', 3000); sfx.buy(); }, 1200); };
   if (save.named) return go();
   modal(`<h3>👋 Como te chamas?</h3><p>O teu nome aparece por cima da tua personagem.</p><div class="row"><input id="firstName" maxlength="16" placeholder="O teu nome"></div><div class="row"><button class="btn y" id="fnOk">Entrar ▶</button></div>`, () => {
     $('fnOk').onclick = () => { const v = $('firstName').value.trim().replace(/\s+/g, '_').slice(0, 16); if (v.length < 2) return toast('Escreve o teu nome (2 letras ou mais)'); save.name = v; save.named = true; store(); me.avatar.setName(v, 'rgba(41,98,255,.6)'); closeModal(); go(); };
@@ -754,7 +760,7 @@ function heldPassive() {
 function applyHeld() {
   me.avatar.setHeld(save.held); setAbilities();
   const u = $('useBtn'), it = gearItem(save.held);
-  if (it && it.use) { u.textContent = it.icon; u.classList.remove('hidden'); } else u.classList.add('hidden');
+  if (it && it.use) { u.textContent = it.icon; u.dataset.punch = ''; u.classList.remove('hidden'); } else { u.textContent = '👊'; u.dataset.punch = '1'; u.classList.add('hidden'); }
   if (!it || it.use !== 'zoom') zoomOn = false;
   net.send(helloMsg());
 }
@@ -816,7 +822,10 @@ function gearFx(kind, av, mine) {
   if (kind === 'wand' || kind === 'teleport') burst(p.clone().add(new THREE.Vector3(f.x, 1.6, f.z)), ['#fff59d', '#e1bee7', '#ffffff'], 18, 3);
 }
 function useGear() {
-  const it = gearItem(save.held); if (!it || !it.use || useCd > 0 || mode !== 'play') return;
+  const it = gearItem(save.held); if (useCd > 0 || mode !== 'play') return;
+  if (!it || !it.use) { // murro: sem acessório na mão
+    me.avatar.useAnim(); net.send({ t: 'use', k: 'melee' }); useCd = 0.45; tone(220, 0.08, 'triangle', 0.08);
+    botsInFront(2.6).forEach((b) => botHit(b, 'sword')); remotesInFront(2.6).forEach(([id]) => net.send({ t: 'hit', to: id, k: 'sword' })); return; }
   const k = it.use, B = me.body; me.avatar.useAnim(); net.send({ t: 'use', k }); useCd = 0.35;
   switch (k) {
     case 'melee': case 'hammer': { const kind = k === 'melee' ? 'sword' : 'hammer'; tone(k === 'melee' ? 300 : 160, 0.1, 'triangle', 0.08); botsInFront(2.8).forEach((b) => botHit(b, kind)); remotesInFront(2.8).forEach(([id]) => net.send({ t: 'hit', to: id, k: kind })); useCd = 0.5; } break;
@@ -869,7 +878,7 @@ function hitByBot(b, kind) {
   if (kind === 'snow' || kind === 'ice') { me.stun = 2; freeze(me.avatar, 2); }
   if (kind === 'fire') me.burnT = 2.5;
   if (kind === 'pie') { me.avatar.creamFace(4); const c = $('cream'); c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 2500); }
-  B.v.set(dx / d * (kind === 'push' ? 9 : 6), 6, dz / d * (kind === 'push' ? 9 : 6)); B.ground = null; toast(b.intruder ? ({ push: '😈 O intruso empurrou-te! Foge!', fire: '😈🔥 O intruso atirou-te fogo!', pie: '😈🥧 Tarte na cara!', snow: '😈❄️ Congelaste!', water: '😈💦 Molhaste-te!', bubble: '😈🫧 Uma bolha!' }[kind] || '😈 Cuidado com o intruso!') : `${kind === 'hammer' ? '🔨' : '⚔️'} ${b.name} contra-atacou!`, 1800);
+  B.v.set(dx / d * (kind === 'push' ? (b.intruder ? 5 : 9) : 6), b.intruder ? 4.5 : 6, dz / d * (kind === 'push' ? (b.intruder ? 5 : 9) : 6)); B.ground = null; toast(b.intruder ? ({ push: '😈 O intruso empurrou-te! Foge!', fire: '😈🔥 O intruso atirou-te fogo!', pie: '😈🥧 Tarte na cara!', snow: '😈❄️ Congelaste!', water: '😈💦 Molhaste-te!', bubble: '😈🫧 Uma bolha!' }[kind] || '😈 Cuidado com o intruso!') : `${kind === 'hammer' ? '🔨' : '⚔️'} ${b.name} contra-atacou!`, 1800);
 }
 function botShoot(b, weapon) {
   const P = me.body.p, from = b.body.p.clone().add(new THREE.Vector3(0, 0.5, 0)); const dir = new THREE.Vector3(P.x - from.x, 0, P.z - from.z).normalize();
@@ -952,6 +961,7 @@ function nearestTarget(range) {
 const emojiCache = new Map();
 function emojiTexture(ch) { if (emojiCache.has(ch)) return emojiCache.get(ch); const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.font = '100px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; emojiCache.set(ch, t); return t; }
 function powersTick(dt) {
+  { const u = $('useBtn'); if (u.dataset.punch === '1') { const near = mode === 'play' && bots.some((b) => b.intruder && !b.gone && b.body.p.distanceTo(me.body.p) < 8); u.classList.toggle('hidden', !near); } }
   for (let i = clones.length - 1; i >= 0; i--) { const c = clones[i]; c.t -= dt; c.a.update(dt, { speed: 0, grounded: true, vy: 0 }); if (c.a.anim.emote !== 'dance') c.a.emote('dance'); if (c.t <= 0) { myAura.burst('✨', c.a.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 8, 2, 0.6, 0.4); c.a.dispose(); clones.splice(i, 1); } }
   for (let i = bananas.length - 1; i >= 0; i--) { const n = bananas[i]; n.t -= dt; let used = false;
     for (const b of bots) if (!b.gone && b.body.ground && Math.hypot(b.body.p.x - n.m.position.x, b.body.p.z - n.m.position.z) < 0.9 && Math.abs(b.body.feet - n.m.position.y + 0.3) < 0.8) { used = true; b.body.v.set(b.body.v.x * 1.5 + 2, 5, b.body.v.z * 1.5 + 2); b.body.ground = null; b.hurt('slip', ctx); b.say(rnd(['uaaa uma banana!! 🍌', 'escorreguei 😂', 'quem deixou isto aqui?!']), ctx); break; }

@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220g';
-import { Body, HH } from './engine.js?v=20261220g';
-import { randomAvatar } from './items.js?v=20261220g';
+import { Avatar } from './avatar.js?v=20261220j';
+import { Body, HH } from './engine.js?v=20261220j';
+import { randomAvatar } from './items.js?v=20261220j';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
@@ -66,7 +66,7 @@ export class Bot {
     else if (w.race) dir = { x: 0, z: 0 };
 
     const res = B.step(dt, w, dir, jump, jump);
-    if (res) { if (this.intruder) { this.lost = 99; } else this.onFail(ctx); }
+    if (res) { if (this.intruder) { this.lost = 99; this.home && B.teleport(this.home.clone()); } else this.onFail(ctx); }
     this.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
     let dr = B.face - this.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.avatar.body.rotation.y += dr * 0.2;
     this.avatar.update(dt, { speed: Math.hypot(B.v.x, B.v.z), grounded: !!B.ground, vy: B.v.y });
@@ -74,34 +74,54 @@ export class Bot {
 
   /** Levou com um brinquedo/poder: cai, refila e às vezes contra-ataca. */
   hurt(kind, ctx) {
-    if (this.gone) return; this.hp = (this.hp ?? 4) - 1; const a = this.avatar;
-    if (this.hp <= 0 && this.intruder) { this.hp = 4; a.emote('ko'); a.setDizzy(5); this.stun = 5; this.lost = -8; this.say(pick(['ai ai ai… vou voltar! 😵', 'ganhaste… desta vez 😤', 'au! chega! 💫']), ctx); return; }
+    if (this.gone) return; const a = this.avatar;
+    if (this.intruder && this.fleeT > 0) { a.emote('fall'); a.setDizzy(1.2); this.stun = 0.8; return; }
+    this.hp = (this.hp ?? 4) - 1;
+    if (this.intruder) { this.huntT = 0; this.huntCd = Math.max(this.huntCd || 0, 25); }
+    if (this.hp <= 0 && this.intruder) { this.hp = 3; a.emote('ko'); a.setDizzy(5); this.stun = 5; this.fleeT = 25; this.atkCd = 30; this.say(pick(['ai ai ai… desisto! 😵', 'ganhaste… 😤', 'au! chega! vou-me embora 💫']), ctx); ctx.intruderKO?.(this); return; }
     if (this.hp <= 0) { this.hp = 4; a.emote('ko'); a.setDizzy(3); this.stun = 2.8; this.say(pick(['chega!! 😵‍💫', 'ko… 💫', 'estou tonto 😵', 'já não aguento 😂']), ctx); this.anger = 0; a.setHeld(null); return; }
     a.emote('fall'); a.setDizzy(1.6); this.stun = 1.3;
     if (Math.random() < 0.8) setTimeout(() => !this.gone && this.say(pick(['ai! 😣', 'ei!! não vale!', 'porque é que fizeste isso?! 😤', 'ui, doeu 😖', 'vais ver! 😠', 'para lá com isso!', 'aaai o meu rabo 😂']), ctx), 350);
     if (!this.anger && !this.intruder && Math.random() < 0.6) { this.anger = 7 + Math.random() * 4; this.atkCd = 1.6; this.weapon = pick(['g-sword', 'g-hammer', 'g-water', 'g-snow', 'g-bubble']); setTimeout(() => { if (!this.gone && this.anger > 0) { a.setHeld(this.weapon); this.say(pick(['agora é a minha vez! 😈', 'toma lá!', 'vou-te apanhar!', 'contra-ataque!! ⚔️']), ctx); } }, 1400); }
   }
-  /** Intruso: persegue, empurra e atira poderes. Perde-se se fugires para longe. */
+  /** Intruso (brando): passeia na sua zona, longe do outro intruso; só de vez em quando te persegue um bocadinho. */
   intruderBrain(dt, ctx) {
-    const B = this.body, P = ctx.player; this.atkCd = (this.atkCd ?? 2) - dt; this.talkT = (this.talkT ?? 6) - dt; this.lost = (this.lost || 0) + dt;
+    const B = this.body, P = ctx.player; this.atkCd = (this.atkCd ?? 12) - dt; this.talkT = (this.talkT ?? 15) - dt;
+    this.huntCd = (this.huntCd ?? 15 + Math.random() * 15) - dt; this.huntT = (this.huntT || 0) - dt; this.fleeT = (this.fleeT || 0) - dt;
+    if (this.lost > 50) { this.lost = 0; if (this.home) { B.teleport(this.home.clone()); ctx.puff?.(B.p); } }
     if (!P || (this.world.race && !ctx.raceStarted)) return { dir: { x: 0, z: 0 }, jump: false };
     const dx = P.p.x - B.p.x, dz = P.p.z - B.p.z, dy = P.p.y - B.p.y, d = Math.hypot(dx, dz) || 1;
     const hidden = ctx.playerHidden || ctx.playerSafe;
-    if (!hidden && d < 30 && Math.abs(dy) < 8) this.lost = 0;
-    // perdeu-te de vista há muito tempo: aparece perto de ti
-    if (this.lost > (this.world.explore || this.world.id === 'lobby' ? 14 : 9) && !hidden) { this.lost = 0; const sp = ctx.intruderSpot?.(this); if (sp) { B.teleport(sp); ctx.puff?.(B.p); this.say(pick(['encontrei-te! 😈', 'não me escapas!', 'cheguei! hehehe', 'estou aqui 👀']), ctx); } }
-    if (hidden || d > 34) { const a = performance.now() / 2000 + this.name.length; return { dir: { x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.5 }, jump: false }; }
-    if (this.talkT <= 0) { this.talkT = 7 + Math.random() * 8; this.say(pick(['vou apanhar-te! 😈', 'não fujas!', 'hehehe 😈', 'és muito lenta!', 'anda cá!', 'este mundo é meu!']), ctx); }
-    B.face = Math.atan2(dx, dz);
-    if (this.atkCd <= 0 && !ctx.graceIntr) {
-      if (d < 2.1 && Math.abs(dy) < 2) { this.atkCd = 2.8; this.avatar.useAnim(); ctx.botAttack?.(this, 'push'); }
-      else if (d < 11 && Math.abs(dy) < 4) { this.atkCd = 3 + Math.random() * 1.5; this.avatar.useAnim(); ctx.botShoot?.(this, pick(['g-snow', 'g-water', 'fire', 'pie', 'g-bubble'])); }
+    const other = ctx.otherIntruder?.(this);
+    // começar a perseguir: só se estiveres perto, se o outro intruso não estiver já a perseguir e se já descansou
+    if (this.huntT <= 0 && this.huntCd <= 0 && !hidden && this.fleeT <= 0 && d < 13 && Math.abs(dy) < 3 && !(other && other.huntT > 0)) {
+      this.huntT = 5 + Math.random() * 2; this.huntCd = 30 + Math.random() * 20; this.atkCd = Math.min(this.atkCd, 2.5);
+      this.say(pick(['vou apanhar-te! 😈', 'anda cá!', 'hehehe 😈']), ctx);
     }
-    let jump = dy > 0.8 && !!B.ground && Math.random() < 0.08;
-    if (B.p.distanceTo(this.lastPos) < dt * 1.2 && d > 1.5) { this.stuck += dt; if (this.stuck > 0.5) jump = true; if (this.stuck > 3) this.lost = 99; } else this.stuck = 0; this.lastPos.copy(B.p);
-    // à frente há um buraco? salta
-    if (B.ground && !jump) { const ax = B.p.x + dx / d * 1.2, az = B.p.z + dz / d * 1.2; const g = this.world.groundBelow(ax, az, B.feet + 0.5); if (g.top < B.feet - 1.5) jump = true; }
-    return { dir: { x: dx / d * (d > 1.6 ? 1 : 0), z: dz / d * (d > 1.6 ? 1 : 0) }, jump };
+    let vx = 0, vz = 0, speed = 0.55;
+    if (this.huntT > 0 && !hidden && this.fleeT <= 0) {
+      B.face = Math.atan2(dx, dz); vx = dx / d * (d > 1.6 ? 1 : 0); vz = dz / d * (d > 1.6 ? 1 : 0); speed = 1;
+      if (this.atkCd <= 0 && !ctx.graceIntr) {
+        if (d < 2.1 && Math.abs(dy) < 2) { this.atkCd = 14 + Math.random() * 6; this.avatar.useAnim(); ctx.botAttack?.(this, 'push'); this.huntT = 0; }
+        else if (d < 9 && Math.abs(dy) < 3) { this.atkCd = 14 + Math.random() * 6; this.avatar.useAnim(); ctx.botShoot?.(this, pick(['g-snow', 'g-water', 'pie', 'g-bubble', 'fire'])); }
+      }
+    } else {
+      // passear perto de casa; se fugir de ti (depois de levar), afasta-se
+      const H = this.home || B.p; const a = performance.now() / 3000 + this.name.length * 1.7;
+      let tx = H.x + Math.cos(a) * 7 - B.p.x, tz = H.z + Math.sin(a) * 7 - B.p.z;
+      if (this.fleeT > 0) { tx = -dx; tz = -dz; speed = 0.9; }
+      const td = Math.hypot(tx, tz) || 1; vx = tx / td; vz = tz / td; if (td < 1 && this.fleeT <= 0) speed = 0.3;
+      if (this.talkT <= 0 && d < 16 && !hidden) { this.talkT = 18 + Math.random() * 15; this.say(pick(['hehehe 😈', 'este mundo é meu!', 'estou de olho em ti 👀', 'hmpf 😤']), ctx); }
+    }
+    // ficar sempre afastado do outro intruso
+    if (other) { const ox = B.p.x - other.body.p.x, oz = B.p.z - other.body.p.z, od = Math.hypot(ox, oz) || 1; if (od < 22) { const k = (22 - od) / 22 * 1.6; vx += ox / od * k; vz += oz / od * k; } }
+    const vl = Math.hypot(vx, vz); if (vl > 1) { vx /= vl; vz /= vl; }
+    vx *= speed; vz *= speed; if (vl > 0.05) B.face = Math.atan2(vx, vz);
+    let jump = false;
+    if (B.p.distanceTo(this.lastPos) < dt * 0.6 && vl > 0.2) { this.stuck += dt; if (this.stuck > 0.6) jump = true; } else this.stuck = 0; this.lastPos.copy(B.p);
+    // não se atira para buracos: se à frente não há chão, pára
+    if (B.ground && vl > 0.05) { const ax = B.p.x + vx * 1.4, az = B.p.z + vz * 1.4; const g = this.world.groundBelow(ax, az, B.feet + 0.5); if (g.top < B.feet - 1.5) { vx = 0; vz = 0; } }
+    return { dir: { x: vx, z: vz }, jump };
   }
 
   /** Zangado: persegue a jogadora e ataca de volta (com brinquedos). */

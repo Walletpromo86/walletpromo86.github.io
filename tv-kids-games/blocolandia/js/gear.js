@@ -1,6 +1,6 @@
 // Objetos da mochila (brinquedos e ferramentas) escondidos pelos mundos — modelos em estilo desenho animado.
 import * as THREE from 'three';
-import { sph, cap, cone, cyl, tor, box, tube, shape, starShape, heartShape, glow, toon, texMat, paint, inkAll, bake } from './toon.js?v=20261220g';
+import { sph, cap, cone, cyl, tor, box, tube, shape, starShape, heartShape, glow, toon, texMat, paint, inkAll, bake } from './toon.js?v=20261220j';
 
 /** use: ação ao tocar no botão · passive: poder enquanto se segura · mount: 'feet' fica debaixo dos pés */
 export const GEAR = [

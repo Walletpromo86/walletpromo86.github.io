@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220a';
-import { Body, HH } from './engine.js?v=20261220a';
-import { randomAvatar } from './items.js?v=20261220a';
+import { Avatar } from './avatar.js?v=20261220b';
+import { Body, HH } from './engine.js?v=20261220b';
+import { randomAvatar } from './items.js?v=20261220b';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',

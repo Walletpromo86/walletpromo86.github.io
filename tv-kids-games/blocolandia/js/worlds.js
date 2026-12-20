@@ -1,6 +1,6 @@
 // Mundos da Blocolândia. Cada mundo devolve metadados usados pelo jogo e pelos jogadores simulados.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261220a';
+import { World, flat } from './engine.js?v=20261220b';
 
 export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 48, scale = 0.012 } = {}) {
   const c = document.createElement('canvas'); const g = c.getContext('2d'); g.font = `bold ${font}px sans-serif`;

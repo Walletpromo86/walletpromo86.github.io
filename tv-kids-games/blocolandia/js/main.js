@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220a';
-import { Body, HH } from './engine.js?v=20261220a';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261220a';
-import { Bot, NAMES } from './bots.js?v=20261220a';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220a';
-import { buildPetModel, buildPetHat } from './extras.js?v=20261220a';
-import { inkAll, disposeOwn } from './toon.js?v=20261220a';
+import { Avatar } from './avatar.js?v=20261220b';
+import { Body, HH } from './engine.js?v=20261220b';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261220b';
+import { Bot, NAMES } from './bots.js?v=20261220b';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220b';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261220b';
+import { Net, newCode } from './net.js?v=20261220b';
+import { inkAll, disposeOwn } from './toon.js?v=20261220b';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -75,6 +76,7 @@ let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent =
 
 /* ================= jogadores simulados ================= */
 const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 5, build: 4, city: 10, giant: 6 };
+const botCount = (id) => (save.noBots && id !== 'hide' ? 0 : BOT_COUNT[id]);
 function freeName() {
   const used = new Set(bots.map((b) => b.name));
   const fr = save.friends.filter((n) => !used.has(n));
@@ -94,12 +96,12 @@ function scheduleJoin() {
   clearTimeout(joinTimer);
   joinTimer = setTimeout(() => {
     if (!world || world.race) return;
-    if (bots.length < BOT_COUNT[world.id]) { const b = spawnBot(); sysMsg(`${b.name} entrou no jogo`); }
-    if (world.id === 'lobby' && Math.random() < 0.4 && bots.length > 5) { const b = rnd(bots); b.say?.(rnd(['adeus!', 'xau xau', 'vou jogar obby']), ctx); setTimeout(() => b.leave(ctx), 1500); }
+    if (bots.length < botCount(world.id)) { const b = spawnBot(); sysMsg(`${b.name} entrou no jogo`); }
+    if (world.id === 'lobby' && !save.noBots && Math.random() < 0.4 && bots.length > 5) { const b = rnd(bots); b.say?.(rnd(['adeus!', 'xau xau', 'vou jogar obby']), ctx); setTimeout(() => b.leave(ctx), 1500); }
     scheduleJoin();
   }, 14000 + Math.random() * 20000);
 }
-function updServer() { $('server').textContent = `👥 ${bots.length + 1}`; }
+function updServer() { $('server').textContent = `👥 ${bots.length + 1 + (typeof remotesHere === 'function' ? remotesHere().length : 0)}`; }
 
 /* ================= mundos ================= */
 function clearWorld() {
@@ -120,7 +122,7 @@ function loadWorld(id, fromPortal) {
     const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 28);
     me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
     me.avatar.buildPet(scene);
-    for (let i = 0; i < BOT_COUNT[id]; i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
+    for (let i = 0; i < botCount(id); i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
     if (!world.race && !world.hide && !world.build && !world.explore && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
         const k = Math.min(world.checkpoints.length - 1, 0 | Math.random() * world.checkpoints.length); const c = world.checkpoints[k];
         if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
@@ -132,6 +134,7 @@ function loadWorld(id, fromPortal) {
     if (world.race) startRace(); else if (world.hide) startHide(); else scheduleJoin();
     if (world.build) startBuild();
     if (id === 'lobby') setTimeout(dailyPrize, 3500);
+    netWorldChanged();
     if (world.explore) toast(`🏙️ Explora a cidade! Há ${world.totalCoins} moedas escondidas — algumas nos telhados.`, 3500);
     else if (id !== 'lobby' && !world.race && !world.hide && !world.build) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
     if (id === 'lobby') setTimeout(() => { const b = bots[0]; if (b) b.say(`olá ${save.name}! 👋`, ctx); }, 2500);
@@ -226,12 +229,12 @@ function placeBlock() {
   if (c.y >= 40) return toast('Já está muito alto!');
   if ([...world.placed.values()].filter((s) => s.mine).length >= 800) return toast('Chegaste ao máximo de 800 blocos');
   if (Math.abs(B.p.x - c.x) < 0.5 + 0.38 && Math.abs(B.p.z - c.z) < 0.5 + 0.38 && Math.abs(B.p.y - (c.y + 0.5)) < 1.5) return toast('Afasta-te um bocadinho');
-  if (world.place(c.x, c.y, c.z, buildColor, true)) { tone(420 + c.y * 30, 0.06, 'square', 0.05); saveBuild(); }
+  if (world.place(c.x, c.y, c.z, buildColor, true)) { tone(420 + c.y * 30, 0.06, 'square', 0.05); saveBuild(); net.send({ t: 'blk', op: 1, x: c.x, y: c.y, z: c.z, c: buildColor }); }
 }
 function removeBlock() {
   const c = targetCell(); if (c.y === 0) return toast('Não há blocos aqui');
   const s = world.placed.get(`${c.x},${c.y - 1},${c.z}`); if (!s) return;
-  world.remove(s); tone(260, 0.08, 'square', 0.05); saveBuild();
+  world.remove(s); tone(260, 0.08, 'square', 0.05); saveBuild(); net.send({ t: 'blk', op: 0, x: c.x, y: c.y - 1, z: c.z });
 }
 function botBuild(b) {
   if (!world?.build) return; const bx = Math.round(b.body.p.x + 2), bz = Math.round(b.body.p.z + 2); const col = rnd(BUILD_COLORS);
@@ -333,6 +336,7 @@ function loop(now) {
     const n = Math.ceil(dt / 0.0167);
     for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
   }
+  try { netTick(dt); } catch (e) { console.warn(e); }
   { const vis = mode !== 'shop'; for (const b of bots) if (b.avatar.root.visible !== vis) { b.avatar.root.visible = vis; if (b.avatar.pet) b.avatar.pet.visible = vis; } }
   inkT -= dt; if (inkT <= 0) { inkT = 0.4; for (const b of bots) b.avatar.setInk(b.avatar.root.position.distanceTo(camera.position) < 16); }
   // personagem
@@ -357,7 +361,7 @@ function loop(now) {
 /* ================= interface ================= */
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 function updCoins() { $('coins').textContent = `🪙 ${save.coins}`; $('shopCoins').textContent = `🪙 ${save.coins}`; $('titleCoins').textContent = `🪙 ${save.coins} moedas`; }
-function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP', 'worldsP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
+function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP', 'worldsP', 'familyP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
 document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { closePanels(); sfx.pop(); });
 function modal(html, after) { $('modalCard').innerHTML = html; show('modal', true); after?.(); }
 function closeModal() { show('modal', false); }
@@ -397,7 +401,7 @@ function tapItem(it) {
     $('mNo').onclick = () => { closeModal(); me.avatar.setConfig(prevCfg, scene); };
   });
 }
-function applyAvatar() { store(); me.avatar.setConfig(save.avatar, scene); me.avatar.setName(save.name, 'rgba(41,98,255,.6)'); setAbilities(); }
+function applyAvatar() { store(); me.avatar.setConfig(save.avatar, scene); me.avatar.setName(save.name, 'rgba(41,98,255,.6)'); setAbilities(); net.send(helloMsg()); }
 const POWERS = { 'back-jet': '🚀 salto duplo', ...Object.fromEntries(['back-angel', 'back-fairy', 'back-dragon', 'back-butterfly', 'back-bat', 'back-bee', 'back-phoenix', 'back-cape', 'back-balloon'].map((k) => [k, '🪽 plana no ar'])) };
 /** Itens das costas dão poderes: asas e capa planam, mochila foguete dá salto duplo. */
 function setAbilities() {
@@ -410,7 +414,7 @@ function setAbilities() {
 const PHRASES = ['olá! 👋', 'queres ser meu amigo?', 'bora ao obby!', 'bora para a torre!', 'bora corrida!', 'gosto da tua roupa', 'segue-me!', 'gg', 'lol 😂', 'espera por mim!', 'consegui! 🎉', 'adeus!'];
 $('bChat').onclick = () => { closePanels(); show('chatP', true); $('chatBody').innerHTML = PHRASES.map((p) => `<button class="phr">${p}</button>`).join(''); $('chatBody').querySelectorAll('.phr').forEach((b) => b.onclick = () => { sayMe(b.textContent); closePanels(); }); };
 function sayMe(t) {
-  me.avatar.say(t); addChat(save.name, t);
+  me.avatar.say(t); addChat(save.name, t); net.send({ t: 'say', text: t });
   const near = bots.filter((b) => b.body.p.distanceTo(me.body.p) < 14).sort(() => Math.random() - 0.5);
   const reply = (b, txt, d = 900) => setTimeout(() => { if (!b.gone) b.say(txt.replace('{n}', save.name), ctx); }, d + Math.random() * 1200);
   if (/olá|oi/.test(t)) near.slice(0, 2).forEach((b, i) => reply(b, rnd(['olá {n}!', 'oi oi 👋', 'olá!!', 'oi {n}']), 700 + i * 900));
@@ -425,7 +429,7 @@ function sayMe(t) {
 
 /* ---- emotes ---- */
 $('bEmote').onclick = () => { closePanels(); show('emoteP', true); };
-document.querySelectorAll('[data-emote]').forEach((b) => b.onclick = () => { me.avatar.emote(b.dataset.emote); closePanels(); sfx.pop(); });
+document.querySelectorAll('[data-emote]').forEach((b) => b.onclick = () => { me.avatar.emote(b.dataset.emote); net.send({ t: 'emote', k: b.dataset.emote }); closePanels(); sfx.pop(); });
 
 /* ---- jogadores e amigos ---- */
 $('bPlayers').onclick = () => { closePanels(); show('playersP', true); drawPlayers(); };
@@ -433,6 +437,7 @@ function drawPlayers() {
   $('playersTitle').textContent = `👥 Servidor #${serverId} · ${bots.length + 1} jogadores`;
   const row = (name, color, right, sub = '') => `<div class="pl"><span class="dot" style="background:${color}"></span><span class="n">${esc(name)}<small>${sub}</small></span>${right}</div>`;
   let h = row(save.name + ' (tu)', save.avatar.shirt, '', `🪙 ${save.coins}`);
+  for (const r of remotes.values()) h += row('🟠 ' + r.name, r.cfg?.shirt || '#ff9800', `<span style="color:#ef6c00;font-weight:900">a jogar contigo</span>`, r.world ? `${WORLDS[r.world]?.icon || ''} ${WORLDS[r.world]?.name || ''}` : '');
   bots.forEach((b) => { const fr = save.friends.includes(b.name); h += row(b.name, b.avatar.cfg.shirt, fr ? '<span style="color:#2e7d32;font-weight:900">⭐ Amigo</span>' : `<button class="btn" data-add="${esc(b.name)}">➕ Amigo</button>`, b.finished ? 'acabou o mundo 🏁' : b.hiding && !b.found ? 'escondido 🤫' : 'a jogar'); });
   if (save.friends.length) h += `<h3 style="margin:14px 0 6px">⭐ Os meus amigos (${save.friends.length})</h3>` + save.friends.map((n) => row(n, '#81c784', bots.some((b) => b.name === n) ? '<span style="color:#43a047;font-weight:800">● neste servidor</span>' : '<span style="color:#90a4ae">offline</span>')).join('');
   $('playersBody').innerHTML = h;
@@ -533,3 +538,108 @@ function openChest(id, coins) {
   save.chests[k] = today; save.coins += coins; store(); updCoins(); sfx.win(); toast(`🎁 Baú do céu: +${coins} 🪙`, 2600); me.avatar.emote('cheer');
 }
 window.__openChest = openChest;
+
+/* ================= jogar juntos (tempo real) ================= */
+const NET_KEY = SAVE_KEY + '-net';
+let netSave = {}; try { netSave = JSON.parse(localStorage.getItem(NET_KEY) || '{}'); } catch (e) {}
+const storeNet = () => { try { localStorage.setItem(NET_KEY, JSON.stringify(netSave)); } catch (e) {} };
+const remotes = new Map(); // id -> { name, cfg, world, avatar, target, rot, sp, g, vy }
+let netStatus = 'off', netSendT = 0, netHelloT = 0;
+function remotesHere() { return [...remotes.values()].filter((r) => r.world && r.world === world?.id); }
+const helloMsg = () => ({ t: 'hi', name: save.name, cfg: save.avatar, w: world?.id || null });
+const net = new Net({
+  status: (st, info) => { netStatus = st;
+    if (st === 'host') { netSave.role = 'host'; netSave.code = info; storeNet(); }
+    if (st === 'notfound') toast('A sala ainda não está aberta. A tentar outra vez…', 2400);
+    if (st === 'error') toast('Não foi possível ligar 😕 (' + info + ')', 2600);
+    drawFamily(); updFamBtn(); },
+  open: (id) => { net.send(helloMsg()); netStatus = 'on'; if (net.role === 'guest') { netSave.role = 'guest'; netSave.code = net.code; storeNet(); } sfx.buy(); drawFamily(); updFamBtn(); },
+  close: (id) => { dropRemote(id); drawFamily(); updFamBtn(); },
+  msg: (from, d) => onNet(from, d),
+});
+function dropRemote(id) { const r = remotes.get(id); if (!r) return; if (r.avatar) r.avatar.dispose(); remotes.delete(id); sysMsg(`${r.name} saiu da sala`); updServer(); updFollow(); }
+function onNet(from, d) {
+  if (d.t === 'bye') return dropRemote(d.from);
+  let r = remotes.get(from);
+  if (!r) { if (d.t !== 'hi' && d.t !== 'st') return; r = { name: d.name || '…', cfg: d.cfg || null, world: null, avatar: null, target: new THREE.Vector3(), rot: 0, sp: 0, g: true, vy: 0 }; remotes.set(from, r); if (d.t === 'hi') { sysMsg(`🟠 ${r.name} entrou na sala — estão a jogar juntos!`); toast(`👨‍👧 ${r.name} está a jogar contigo!`, 2600); } net.send(helloMsg()); }
+  if (d.t === 'hi') { const changed = JSON.stringify(d.cfg) !== JSON.stringify(r.cfg) || d.name !== r.name; r.name = d.name; r.cfg = d.cfg; if (d.w) setRemoteWorld(r, d.w); if (changed && r.avatar) { r.avatar.dispose(); r.avatar = null; ensureRemoteAvatar(r); } }
+  else if (d.t === 'st') { if (d.w !== r.world) setRemoteWorld(r, d.w); r.target.set(d.p[0], d.p[1], d.p[2]); r.rot = d.r; r.sp = d.s; r.g = d.g; r.vy = d.v; if (!r.seen) { r.seen = true; r.cur = r.target.clone(); } }
+  else if (d.t === 'say') { addChat('🟠 ' + r.name, d.text); r.avatar?.say(d.text); }
+  else if (d.t === 'emote') r.avatar?.emote(d.k);
+  else if (d.t === 'blk' && world?.build && r.world === 'build') { if (d.op) world.place(d.x, d.y, d.z, d.c, true); else { const s = world.placed.get(`${d.x},${d.y},${d.z}`); if (s) world.remove(s); } saveBuild(); }
+  else if (d.t === 'come' && d.w && d.w !== world?.id) { toast(`${r.name} chama-te para ${WORLDS[d.w]?.name || ''}!`, 2600); updFollow(); }
+}
+function setRemoteWorld(r, w) {
+  const old = r.world; r.world = w; r.seen = false;
+  if (old && w && old !== w) sysMsg(`🟠 ${r.name} foi para ${WORLDS[w]?.icon || ''} ${w === 'lobby' ? 'a Praça' : WORLDS[w]?.name || ''}`);
+  if (r.avatar && w !== world?.id) { r.avatar.dispose(); r.avatar = null; }
+  updServer(); updFollow();
+}
+function ensureRemoteAvatar(r) {
+  if (r.avatar || !r.cfg || r.world !== world?.id) return;
+  r.avatar = new Avatar(migrateAvatar(r.cfg), r.name); r.avatar.setName('🟠 ' + r.name, 'rgba(239,108,0,.8)'); scene.add(r.avatar.root); r.avatar.buildPet(scene);
+  if (r.cur) r.avatar.root.position.copy(r.cur);
+}
+function netWorldChanged() {
+  for (const r of remotes.values()) { if (r.avatar) { r.avatar.dispose(); r.avatar = null; } r.seen = false; }
+  net.send({ ...helloMsg() }); updServer(); updFollow();
+}
+function netTick(dt) {
+  if (!net.connected) return;
+  netSendT -= dt; netHelloT -= dt;
+  if (netSendT <= 0 && world) { netSendT = 1 / 12; const B = me.body; net.send({ t: 'st', w: world.id, p: [+B.p.x.toFixed(2), +(B.p.y - HH).toFixed(2), +B.p.z.toFixed(2)], r: +me.avatar.body.rotation.y.toFixed(2), s: +Math.hypot(B.v.x, B.v.z).toFixed(1), g: !!B.ground, v: +B.v.y.toFixed(1) }); }
+  if (netHelloT <= 0) { netHelloT = 5; net.send(helloMsg()); }
+  for (const r of remotes.values()) {
+    if (r.world !== world?.id || !r.seen) continue;
+    ensureRemoteAvatar(r); if (!r.avatar) continue;
+    r.cur = r.cur || r.target.clone(); const d = r.cur.distanceTo(r.target);
+    if (d > 6) r.cur.copy(r.target); else r.cur.lerp(r.target, Math.min(1, dt * 12));
+    r.avatar.root.position.copy(r.cur);
+    let dr = r.rot - r.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); r.avatar.body.rotation.y += dr * 0.3;
+    r.avatar.update(dt, { speed: r.sp, grounded: r.g, vy: r.vy });
+  }
+}
+function updFollow() {
+  const b = $('followBtn'); if (!b) return;
+  const other = [...remotes.values()].find((r) => r.world && r.world !== world?.id && mode === 'play');
+  if (other) { b.textContent = `👉 Ir ter com ${other.name} (${WORLDS[other.world]?.icon || ''} ${other.world === 'lobby' ? 'Praça' : WORLDS[other.world]?.name || ''})`; b.dataset.w = other.world; b.classList.remove('hidden'); }
+  else b.classList.add('hidden');
+}
+$('followBtn').onclick = () => { const w = $('followBtn').dataset.w; if (w && w !== world?.id) { sfx.pop(); loadWorld(w, world?.id); } };
+function updFamBtn() { const b = $('bFamily'); b.classList.toggle('on', net.connected); b.textContent = net.connected ? '👨‍👧✅' : '👨‍👧'; }
+$('bFamily').onclick = () => { closePanels(); show('familyP', true); drawFamily(); };
+function drawFamily() {
+  const el = $('familyBody'); if (!el) return;
+  const names = [...remotes.values()].map((r) => esc(r.name));
+  let h = '';
+  if (net.connected) {
+    h += `<p class="fam-ok">✅ Ligados! A jogar com <b>${names.join(', ') || '…'}</b></p>`;
+    if (net.role === 'host') h += `<p>Código da sala: <span class="code">${net.code}</span></p>`;
+    h += `<div class="row"><button class="btn y" id="famCall">📣 Chamar para este mundo</button></div>`;
+    h += `<label style="display:flex;gap:10px;align-items:center;margin:12px 0;font-weight:800;color:#37474f"><input type="checkbox" id="famNoBots" ${save.noBots ? 'checked' : ''} style="width:22px;height:22px"> Só a família (sem os jogadores a fingir)</label>`;
+    h += `<div class="row"><button class="btn g" id="famLeave">Sair da sala</button></div>`;
+  } else if (net.role === 'host') {
+    h += `<p>Sala aberta! No outro aparelho, abre <b>👨‍👧 Jogar juntos</b> → <b>Entrar</b> e escreve este código:</p><p class="code big">${net.code}</p><p class="muted">${netStatus === 'wait' ? 'A preparar a sala…' : 'À espera que entrem… (podem ser até 4 pessoas)'}</p><div class="row"><button class="btn g" id="famLeave">Fechar sala</button></div>`;
+  } else if (net.role === 'guest') {
+    h += `<p>A ligar à sala <span class="code">${esc(net.code)}</span>…</p><p class="muted">O outro aparelho tem de ter a sala aberta, com o jogo aberto.</p><div class="row"><button class="btn g" id="famLeave">Cancelar</button></div>`;
+  } else {
+    h += `<p>Joga com a família <b>em tempo real</b>, cada um no seu aparelho. Vêem-se um ao outro, falam no chat e podem construir juntos.</p>
+      <div class="row"><button class="btn y" id="famHost">➕ Criar sala</button></div>
+      ${netSave.role === 'host' && netSave.code ? `<div class="row"><button class="btn" id="famReHost">🔁 Abrir a minha sala ${netSave.code}</button></div>` : ''}
+      <h3 style="margin:16px 0 6px">Entrar numa sala</h3>
+      <div class="row"><input id="famCode" maxlength="5" placeholder="CÓDIGO" value="${netSave.role === 'guest' && netSave.code ? netSave.code : ''}" style="text-transform:uppercase;font-size:22px;letter-spacing:4px;text-align:center;width:150px"><button class="btn y" id="famJoin">Entrar</button></div>
+      <p class="muted">Funciona melhor com os dois aparelhos na mesma rede Wi-Fi de casa.</p>`;
+  }
+  el.innerHTML = h;
+  const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+  on('famHost', () => { sfx.pop(); net.host(); drawFamily(); });
+  on('famReHost', () => { sfx.pop(); net.host(netSave.code); drawFamily(); });
+  on('famJoin', () => { const v = ($('famCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length !== 5) return toast('O código tem 5 letras/números'); sfx.pop(); net.join(v); drawFamily(); });
+  on('famLeave', () => { net.leave(); for (const id of [...remotes.keys()]) dropRemote(id); drawFamily(); updFamBtn(); });
+  { const cb = $('famNoBots'); if (cb) cb.onchange = () => { save.noBots = cb.checked; store(); if (save.noBots && world?.id !== 'hide') { bots.forEach((b) => b.avatar.dispose()); bots = []; updServer(); toast('Agora só estão vocês 👨‍👧'); } else if (!save.noBots) toast('Os outros jogadores voltam no próximo mundo'); }; }
+  on('famCall', () => { net.send({ t: 'come', w: world?.id }); toast('Chamaste a família para este mundo 📣'); });
+}
+// voltar a ligar automaticamente à última sala
+if (netSave.role === 'guest' && netSave.code) setTimeout(() => net.join(netSave.code), 2500);
+else if (netSave.role === 'host' && netSave.code && netSave.auto) setTimeout(() => net.host(netSave.code), 2500);
+window.__net = net; window.__remotes = remotes;

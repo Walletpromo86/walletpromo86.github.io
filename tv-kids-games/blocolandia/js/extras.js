@@ -1,6 +1,6 @@
 // Asas, animais de estimação e acessórios dos animais — estilo desenho animado.
 import * as THREE from 'three';
-import { toon, glow, sph, cap, cone, cyl, tor, box, lock, tube, shape, starShape, heartShape, darker, lighter } from './toon.js?v=20261220a';
+import { toon, glow, sph, cap, cone, cyl, tor, box, lock, tube, shape, starShape, heartShape, darker, lighter } from './toon.js?v=20261220b';
 
 /* ================= asas ================= */
 function featherWing(scale) {

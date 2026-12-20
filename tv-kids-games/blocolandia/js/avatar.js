@@ -1,8 +1,8 @@
 // Personagem em estilo de desenho animado: formas redondas, sombreado em tons e contorno escuro.
 import * as THREE from 'three';
-import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220a';
-import { faceMaterial, FACE_ACCS } from './face.js?v=20261220a';
-import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220a';
+import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220b';
+import { faceMaterial, FACE_ACCS } from './face.js?v=20261220b';
+import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220b';
 
 export const R = 0.42, HC = 0.36; // raio da cabeça e centro (no grupo da cabeça)
 const HEAD_Y = 1.62, HIP_Y = 0.78;

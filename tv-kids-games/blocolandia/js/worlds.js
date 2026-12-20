@@ -1,6 +1,7 @@
 // Mundos da Blocolândia. Cada mundo devolve metadados usados pelo jogo e pelos jogadores simulados.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261220f';
+import { World, flat } from './engine.js?v=20261220g';
+import { addCar, loop } from './worlds2.js?v=20261220g';
 
 export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 48, scale = 0.012 } = {}) {
   const c = document.createElement('canvas'); const g = c.getContext('2d'); g.font = `bold ${font}px sans-serif`;
@@ -21,6 +22,8 @@ export const WORLDS = {
   hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0, desc: 'Encontra toda a gente em 2 minutos.' },
   build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0, desc: 'Constrói o que quiseres com blocos.' },
   city: { name: 'Cidade Blocolândia', icon: '🏙️', sky: '#90caf9', reward: 0, desc: 'Uma cidade enorme para explorar, com 40 moedas escondidas.' },
+  town: { name: 'Vila', icon: '🏘️', sky: '#b3e5fc', reward: 0, desc: 'Um bairro enorme: casas por dentro, escola, hospital, lojas, parque, carros para apanhar boleia.' },
+  park: { name: 'Parque de Diversões', icon: '🎡', sky: '#ffe0f0', reward: 0, desc: 'Roda gigante, carrossel, montanha-russa, escorregas e trampolins.' },
   floors: { name: 'Torre dos 10 Pisos', icon: '🏢', sky: '#bbdefb', reward: 150, desc: '10 pisos por dentro de uma torre: lava, barras, tapetes, vento e elevadores.' },
   giant: { name: 'Obby Gigante', icon: '🌋', sky: '#ffccbc', reward: 200, desc: '20 fases difíceis. Prémio de 200 moedas!' },
 };
@@ -39,15 +42,15 @@ export function buildLobby(scene, onPortal, onShop) {
   for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, r = 44 + (i % 3) * 2; const x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 26 && Math.abs(x) < 46) continue; if (x < -24 && z > -14 && z < 18) continue; w.tree(x, z); }
   [[-20, -20], [20, -20], [-14, 12], [14, 12]].forEach(([x, z]) => w.tree(x, z));
   // parque infantil: escorrega, baloiços e trampolins
-  w.block(-30, 1.5, -30, 3, 3, 3, '#ff7043'); w.block(-30, 0.6, -26.5, 3, 1.2, 4, '#ffca28'); w.block(-26, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.block(-22, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.deco(-24, 3.6, -32, 4.4, 0.3, 0.4, '#5d4037');
+  w.block(-30, 1.5, -30, 3, 3, 3, '#ff7043'); w.ladder(-30, 0, -31.65, 3.3, 'z'); w.ramp(-30, -28.5, 3, -30, -21.5, 0.12, 2, '#ffca28', { slide: true, rails: '#e53935', thick: 0.3 }); w.block(-26, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.block(-22, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.deco(-24, 3.6, -32, 4.4, 0.3, 0.4, '#5d4037');
   [[30, -30], [34, -26], [26, -26]].forEach(([x, z], i) => { w.bouncer(x, 0.25, z, 3, 3, 14, ['#e91e63', '#29b6f6', '#66bb6a'][i]); });
   // palco para dançar
   w.block(0, 0.4, -34, 14, 0.8, 8, '#7e57c2'); const st = textSprite('🎤 Palco'); st.position.set(0, 3, -38); w.group.add(st);
   [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach(([x, z]) => { w.block(x, 0.35, z, 2.4, 0.2, 0.8, '#8d6e63'); w.deco(x, 0.15, z, 0.2, 0.3, 0.6, '#5d4037'); });
   // portais para os mundos
   const portals = [
-    { id: 'obby', x: -42, color: '#ff7043' }, { id: 'tower', x: -30, color: '#ab47bc' }, { id: 'race', x: -18, color: '#26a69a' }, { id: 'floors', x: -6, color: '#795548' },
-    { id: 'city', x: 6, color: '#3949ab' }, { id: 'hide', x: 18, color: '#ffa000' }, { id: 'build', x: 30, color: '#1e88e5' }, { id: 'giant', x: 42, color: '#d84315' },
+    { id: 'town', x: -45, color: '#689f38' }, { id: 'obby', x: -35, color: '#ff7043' }, { id: 'tower', x: -25, color: '#ab47bc' }, { id: 'race', x: -15, color: '#26a69a' }, { id: 'floors', x: -5, color: '#795548' },
+    { id: 'city', x: 5, color: '#3949ab' }, { id: 'hide', x: 15, color: '#ffa000' }, { id: 'build', x: 25, color: '#1e88e5' }, { id: 'giant', x: 35, color: '#d84315' }, { id: 'park', x: 45, color: '#ec407a' },
   ];
   portals.forEach((pt) => {
     const z = 34;
@@ -106,7 +109,7 @@ export function buildLobby(scene, onPortal, onShop) {
   // Patamar 3 (altura 21): coluna de vento
   w.fan(30, 13, -11, 3, 3, 9.5); w.plat(24, 20.5, -11, 6, 1, 6, '#90caf9'); w.powerup(24, 22.4, -12.5); w.coin(22, 22, -9, 10);
   // Patamar 4 (altura 30): Ilha das Nuvens, pelas plataformas que caem
-  [[24, 22.1, -6], [26.5, 23.7, -2.5], [29.5, 25.3, 0.5]].forEach(([x, y, z]) => w.crumble(x, y, z, 2.4, 1, 2.4)); w.bouncer(32.5, 26.05, 3.5, 2.6, 2.6, 17, '#ffca28');
+  [[24, 22.1, -6], [26.5, 23.7, -2.5], [29.5, 25.3, 0.5]].forEach(([x, y, z]) => w.crumble(x, y, z, 2.4, 1, 2.4)); w.bouncer(32.5, 26.05, 3.5, 2.6, 2.6, 19, '#ffca28');
   w.island(38.5, 30, 6, 4.2, '#fafafa'); [[33, 30, 11], [44, 30, 1], [43, 30, 11]].forEach(([x, y, z]) => w.plat(x, y - 0.4, z, 3, 0.8, 3, '#ffffff'));
   { const ch = w.block(38.5, 30.5, 6, 1.4, 1, 1, '#8d6e63'); w.deco(38.5, 31.05, 6, 1.5, 0.15, 1.1, '#ffca28'); w.trigger(38.5, 31, 6, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('lobby-sky', 30); }); }
   w.powerup(43, 31.5, 11); w.coin(33, 31.2, 11, 10); w.coin(44, 31.2, 1, 10);
@@ -192,7 +195,7 @@ export function buildRace(scene) {
   const w = new World(scene); w.id = 'race'; w.killY = -10; w.race = true;
   w.block(0, -0.5, -2, 14, 1, 8, P.grass); w.spawn.set(0, 0, -2);
   w.deco(0, 0.02, 1.2, 14, 0.04, 0.3, '#fafafa');
-  w.gate = w.block(0, 1, 2, 14, 2, 0.3, '#e53935');
+  w.gate = w.block(0, 1, 2, 14, 2, 0.3, '#e53935'); w.gate.m.userData.dyn = true;
   let z = 2, top = 0;
   const track = (len, color, t = top) => { const s = w.plat(0, t - 0.5, z + len / 2, 12, 1, len, color); z += len; top = t; return s; };
   track(14, P.stone); w.coin(-3, 1, 8); w.coin(3, 1, 12);
@@ -264,7 +267,7 @@ export function buildBuild(scene) {
   w.placed = new Map(); // "x,y,z" -> solid
   w.place = (x, y, z, color, mine = true) => {
     const k = `${x},${y},${z}`; if (w.placed.has(k)) return null;
-    const s = w.block(x, y + 0.5, z, 1, 1, 1, color); s.cell = { x, y, z, c: color }; s.mine = mine; w.placed.set(k, s); return s;
+    const s = w.block(x, y + 0.5, z, 1, 1, 1, color); s.m.userData.dyn = true; s.cell = { x, y, z, c: color }; s.mine = mine; w.placed.set(k, s); return s;
   };
   w.remove = (s) => { w.placed.delete(`${s.cell.x},${s.cell.y},${s.cell.z}`); w.solids.splice(w.solids.indexOf(s), 1); w.group.remove(s.m); s.m.geometry.dispose(); };
   w.topAt = (x, z) => { let y = 0; for (const s of w.placed.values()) if (s.cell.x === x && s.cell.z === z) y = Math.max(y, s.cell.y + 1); return y; };
@@ -307,14 +310,11 @@ export function buildCity(scene) {
     }
   }
   // carros a circular
-  const cars = [];
-  for (let k = 0; k < 10; k++) {
-    const g = new THREE.Group(); const c = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#fafafa'][k % 5];
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 3.6), flat(c)); body.position.y = 0.7; const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 1.8), flat('#b3e5fc')); top.position.set(0, 1.4, -0.2);
-    g.add(body, top); [[-0.9, 1.1], [0.9, 1.1], [-0.9, -1.1], [0.9, -1.1]].forEach(([x, z]) => { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 12), flat('#212121')); wh.rotation.z = Math.PI / 2; wh.position.set(x, 0.35, z); g.add(wh); });
-    w.group.add(g); cars.push({ g, road: roads[k % 3], axis: k % 2 ? 'x' : 'z', off: k * 37, speed: 9 + (k % 3) * 2, lane: k % 4 < 2 ? 2 : -2 });
-  }
-  w.onUpdate = (dt, t) => cars.forEach((c) => { const pos = ((t * c.speed + c.off) % S) - S / 2; if (c.axis === 'z') { c.g.position.set(c.road + c.lane, 0, pos); c.g.rotation.y = 0; } else { c.g.position.set(pos, 0, c.road + c.lane); c.g.rotation.y = Math.PI / 2; } });
+  // carros onde se pode saltar para cima e ir à boleia
+  { const cc = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#fafafa', '#ab47bc'];
+    for (let i = 0; i < 4; i++) addCar(w, loop(-42, -42, 42, 42, 6.5, i * 84, false), cc[i]);
+    for (let i = 0; i < 3; i++) addCar(w, loop(-38, -38, 38, 38, 6, i * 100 + 40, true), cc[i + 2]);
+    addCar(w, loop(-2, -2, 38, 38, 6, 0, false), '#ff7043', 'bus'); addCar(w, loop(-38, 2, 2, 38, 6.5, 30, false), '#26a69a'); }
   for (let k = n; k < 40; k++) w.coin(-75 + (k * 37) % 150, 1, -75 + (k * 53) % 150);
   // ☁️ céu da cidade: ventoinhas nos parques levam a caminhos de nuvens até à ilha central
   w.island(0, 36, 0, 6, '#c5e1a5'); w.tree(-3, -3, 36); w.tree(4, 2, 36);

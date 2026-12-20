@@ -1,5 +1,5 @@
 // Catálogo de itens do avatar — todos desenhados de raiz para a Blocolândia.
-import { EYES, MOUTHS } from './face.js?v=20261220f';
+import { EYES, MOUTHS } from './face.js?v=20261220g';
 
 export const SKINS = ['#ffe3c8', '#ffdbac', '#f6c99b', '#f1c27d', '#e0ac69', '#c68642', '#a86b3c', '#8d5524', '#6b4226', '#4e2f1a', '#fff1e6', '#f3d2c1'];
 export const HAIR_COLORS = ['#2b1d0e', '#5a3825', '#8b5a2b', '#a0522d', '#d2a15c', '#f2d27a', '#fff3b0', '#d84315', '#ff8a65', '#111111', '#e91e63', '#f8bbd0', '#ba68c8', '#7e57c2', '#29b6f6', '#26a69a', '#b0bec5', '#fafafa'];
@@ -96,7 +96,18 @@ export const ITEMS = [
   ], [0, 25, 30, 80, 35, 45, 25, 50, 30, 90, 30, 25, 40, 100, 70, 40, 50, 40, 50, 60]),
 ];
 
+export const OUTFIT_ITEMS = L('outfit', [
+  ['outfit-none', 'Sem fato (as minhas peças)', '⚪'], ['outfit-princess', 'Princesa', '👸'], ['outfit-icequeen', 'Rainha do gelo', '❄️'], ['outfit-queen', 'Rainha', '👑'],
+  ['outfit-king', 'Rei', '🤴'], ['outfit-ballerina', 'Bailarina', '🩰'], ['outfit-popstar', 'Estrela pop', '🎤'], ['outfit-artist', 'Pintora artista', '🎨'],
+  ['outfit-rockstar', 'Estrela rock', '🎸'], ['outfit-doctor', 'Médica', '🩺'], ['outfit-firefighter', 'Bombeira', '🚒'], ['outfit-police', 'Polícia', '👮'],
+  ['outfit-chef', 'Cozinheira chef', '👩‍🍳'], ['outfit-astronaut', 'Astronauta', '👩‍🚀'], ['outfit-knight', 'Cavaleira', '🛡️'], ['outfit-wizard', 'Feiticeira', '🧙‍♀️'],
+  ['outfit-fairy', 'Fada', '🧚'], ['outfit-mermaid', 'Sereia', '🧜‍♀️'], ['outfit-dino', 'Pijama de dinossauro', '🦖'], ['outfit-unicorn', 'Pijama de unicórnio', '🦄'],
+  ['outfit-hero', 'Super-heroína', '🦸‍♀️'], ['outfit-cowgirl', 'Cowgirl', '🤠'], ['outfit-ninja', 'Ninja', '🥷'],
+], [0, 250, 400, 450, 300, 200, 300, 200, 250, 200, 250, 200, 200, 400, 350, 300, 300, 350, 250, 250, 350, 200, 200]);
+ITEMS.push(...OUTFIT_ITEMS);
+
 export const SLOTS = [
+  { slot: 'outfit', name: 'Fatos', icon: '👗' },
   { slot: 'skin', name: 'Pele', icon: '🖐️', colors: SKINS },
   { slot: 'eyes', name: 'Olhos', icon: '👀', colors: EYE_COLORS, colorKey: 'eyeColor' },
   { slot: 'mouth', name: 'Boca', icon: '👄' },
@@ -117,7 +128,7 @@ export const DEFAULT_AVATAR = {
   skin: SKINS[1], eyes: 'eyes-round', eyeColor: EYE_COLORS[0], mouth: 'mouth-smile', hair: 'hair-long', hairColor: HAIR_COLORS[1],
   hat: 'hat-none', hatColor: CLOTH[6], glasses: 'glasses-none', top: 'top-tee', shirt: CLOTH[1], pattern: 'pat-heart',
   bottom: 'pants-jeans', pants: CLOTH[6], shoes: 'shoes-sneakers', shoeColor: CLOTH[20],
-  back: 'back-none', pet: 'pet-none', petHat: 'pethat-none',
+  back: 'back-none', pet: 'pet-none', petHat: 'pethat-none', outfit: 'outfit-none',
 };
 /** Converte gravações antigas (cara única, sapatos como cor) para o formato novo. */
 export function migrateAvatar(a) {
@@ -128,7 +139,7 @@ export function migrateAvatar(a) {
   }
   if (a.shoes && a.shoes.startsWith('#')) { o.shoeColor = a.shoes; o.shoes = 'shoes-sneakers'; }
   delete o.face;
-  for (const k of ['eyes', 'mouth', 'hair', 'hat', 'glasses', 'top', 'pattern', 'bottom', 'shoes', 'back', 'pet', 'petHat']) if (!item(o[k])) o[k] = DEFAULT_AVATAR[k];
+  for (const k of ['eyes', 'mouth', 'hair', 'hat', 'glasses', 'top', 'pattern', 'bottom', 'shoes', 'back', 'pet', 'petHat', 'outfit']) if (!item(o[k])) o[k] = DEFAULT_AVATAR[k];
   return o;
 }
 
@@ -149,6 +160,6 @@ export function randomAvatar(r = Math.random) {
     skin: pick(SKINS, r), eyes: choose('eyes', 0), eyeColor: pick(EYE_COLORS, r), mouth: choose('mouth', 0.3),
     hair: choose('hair', 0.05), hairColor: pick(HAIR_COLORS, r), hat: choose('hat', 0.5), hatColor: pick(CLOTH, r), glasses: choose('glasses', 0.6),
     top: choose('top', 0.2), shirt: pick(CLOTH, r), pattern: choose('pattern', 0.3), bottom: choose('bottom', 0, r() < 0.4 ? 'skirts' : 'pants'), pants: pick(CLOTH, r),
-    shoes: choose('shoes', 0.3), shoeColor: pick(CLOTH, r), back: choose('back', rich ? 0.35 : 0.8), pet: choose('pet', rich ? 0.6 : 0.92), petHat: choose('petHat', 0.5),
+    shoes: choose('shoes', 0.3), shoeColor: pick(CLOTH, r), outfit: r() < 0.25 ? choose('outfit', 0) : 'outfit-none', back: choose('back', rich ? 0.35 : 0.8), pet: choose('pet', rich ? 0.6 : 0.92), petHat: choose('petHat', 0.5),
   };
 }

@@ -14,6 +14,7 @@ button{font-family:inherit;cursor:pointer}
 #useBtn{position:absolute;right:calc(env(safe-area-inset-right) + 128px);bottom:calc(env(safe-area-inset-bottom) + 60px);width:70px;height:70px;border-radius:50%;border:4px solid #fff;background:rgba(255,193,7,.92);font-size:32px;box-shadow:0 4px 0 rgba(0,0,0,.25);pointer-events:auto;touch-action:none}
 #castBtn{position:absolute;right:calc(env(safe-area-inset-right) + 40px);bottom:calc(env(safe-area-inset-bottom) + 136px);width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:conic-gradient(rgba(0,0,0,.45) var(--cd,0%),rgba(126,87,194,.95) 0);font-size:30px;box-shadow:0 4px 0 rgba(0,0,0,.25);pointer-events:auto;touch-action:none;--cd:0%}
 #magicBody .tabs{display:flex;gap:6px}
+#cream{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;z-index:49;background:radial-gradient(circle at 30% 40%,#fffde7 0 18%,transparent 19%),radial-gradient(circle at 65% 55%,#fffde7 0 22%,transparent 23%),radial-gradient(circle at 45% 75%,#fff9c4 0 14%,transparent 15%),radial-gradient(circle at 75% 25%,#fffde7 0 12%,transparent 13%)}#cream.on{opacity:.92;transition:none}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}#flash.on{opacity:.9;transition:none}
 #bagBody .it.lock{opacity:.75;background:#eceff1}#bagBody .it small{display:block;font-size:11px;margin-top:3px}
 #followBtn{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 96px);background:#ef6c00;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:900;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:auto;max-width:90vw}
@@ -30,7 +31,8 @@ button{font-family:inherit;cursor:pointer}
 .pill{background:rgba(0,0,0,.5);border-radius:999px;padding:7px 13px;font-weight:800;font-size:14px;white-space:nowrap}
 .sp{flex:1}
 .side{position:absolute;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 60px);display:flex;flex-direction:column;gap:8px;pointer-events:auto}
-.ib{width:48px;height:48px;border-radius:14px;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:22px;pointer-events:auto}
+.ib{width:50px;height:50px;border-radius:14px;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:21px;pointer-events:auto;position:relative;padding:0 0 10px}
+.ib[data-l]::after{content:attr(data-l);position:absolute;left:-6px;right:-6px;bottom:2px;font-size:8.5px;font-weight:800;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 #chatlog{position:absolute;left:10px;top:calc(env(safe-area-inset-top) + 56px);width:min(62vw,340px);font-size:13px;line-height:1.35;pointer-events:none}
 #chatlog div{background:rgba(0,0,0,.42);border-radius:8px;padding:3px 8px;margin-bottom:3px;transition:opacity 1s;text-shadow:0 1px 1px rgba(0,0,0,.4)}
 #chatlog b{color:#ffe082}
@@ -100,6 +102,7 @@ button{font-family:inherit;cursor:pointer}
 <body>
 <canvas id="game"></canvas>
 <div id="flash"></div>
+<div id="cream"></div>
 
 <div id="hud" class="hidden">
   <div class="top">
@@ -112,15 +115,15 @@ button{font-family:inherit;cursor:pointer}
   </div>
   <div id="chatlog"></div>
   <div class="side">
-    <button class="ib" id="bWorlds" title="Escolher mundo">🌍</button>
-    <button class="ib" id="bHome" title="Voltar à praça">🏠</button>
-    <button class="ib" id="bShop" title="Avatar e loja">👕</button>
-    <button class="ib" id="bChat" title="Conversar">💬</button>
-    <button class="ib" id="bEmote" title="Emotes">😀</button>
-    <button class="ib" id="bPlayers" title="Jogadores">👥</button>
-    <button class="ib" id="bBag" title="Mochila">🎒</button>
-    <button class="ib" id="bMagic" title="Magia">✨</button>
-    <button class="ib" id="bFamily" title="Jogar juntos">👨‍👧</button>
+    <button class="ib" data-l="Mundos" id="bWorlds" title="Escolher mundo">🌍</button>
+    <button class="ib" data-l="Praça" id="bHome" title="Voltar à praça">🏠</button>
+    <button class="ib" data-l="Avatar e loja" id="bShop" title="Avatar e loja">👕</button>
+    <button class="ib" data-l="Falar" id="bChat" title="Conversar">💬</button>
+    <button class="ib" data-l="Gestos" id="bEmote" title="Emotes">😀</button>
+    <button class="ib" data-l="Jogadores" id="bPlayers" title="Jogadores">👥</button>
+    <button class="ib" data-l="Mochila" id="bBag" title="Mochila">🎒</button>
+    <button class="ib" data-l="Magia" id="bMagic" title="Magia">✨</button>
+    <button class="ib" data-l="Família" id="bFamily" title="Jogar juntos">👨‍👧</button>
   </div>
   <div id="stick"><div id="knob"></div></div>
   <button id="jump">⤒</button>
@@ -195,6 +198,6 @@ button{font-family:inherit;cursor:pointer}
 
 <script src="./peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="./js/main.js?v=20261220f"></script>
+<script type="module" src="./js/main.js?v=20261220g"></script>
 </body>
 </html>

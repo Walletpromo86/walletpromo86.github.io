@@ -14,6 +14,16 @@ export const POWERS = [
   { id: 'm-speed', name: 'Super velocidade', icon: '⚡', price: 200, cd: 10, earn: 'race', desc: 'Corres a dobrar durante 6 segundos.' },
   { id: 'm-heal', name: 'Cura mágica', icon: '💖', price: 100, cd: 8, desc: 'Recupera os corações todos.' },
   { id: 'm-stars', name: 'Chuva de estrelas', icon: '🌠', price: 120, cd: 6, desc: 'Faz chover estrelas e toda a gente festeja.' },
+  { id: 'm-golden', name: 'Super guerreiro dourado', icon: '🌟', price: 600, cd: 25, desc: 'Transforma-te: cabelo dourado espetado, aura de energia, mais força, velocidade e saltos durante 15 segundos.' },
+  { id: 'm-beam', name: 'Raio de energia', icon: '💥', price: 500, cd: 6, desc: 'Carrega a energia nas mãos e dispara um raio enorme! (ainda maior se estiveres dourado)' },
+  { id: 'm-lightning', name: 'Relâmpago', icon: '🌩️', price: 350, cd: 5, desc: 'Cai um relâmpago em cima de quem está mais perto.' },
+  { id: 'm-dragon', name: 'Dragão de fogo', icon: '🐉', price: 550, cd: 12, desc: 'Um dragão de fogo voa à tua frente e queima tudo pelo caminho.' },
+  { id: 'm-rain', name: 'Nuvem de chuva', icon: '🌧️', price: 200, cd: 8, desc: 'Põe uma nuvem de chuva em cima de alguém: fica lento e molhado.' },
+  { id: 'm-zerograv', name: 'Gravidade zero', icon: '🪐', price: 300, cd: 12, desc: 'Toda a gente à tua volta flutua pelo ar.' },
+  { id: 'm-clone', name: 'Clones', icon: '👯', price: 300, cd: 15, desc: 'Aparecem 2 cópias de ti a dançar.' },
+  { id: 'm-wall', name: 'Muro de pedra', icon: '🧱', price: 150, cd: 6, desc: 'Um muro aparece à tua frente (bom para fugir dos intrusos).' },
+  { id: 'm-banana', name: 'Casca de banana', icon: '🍌', price: 80, cd: 3, desc: 'Deixa uma casca de banana: quem a pisa escorrega e cai.' },
+  { id: 'm-pie', name: 'Tarte na cara', icon: '🥧', price: 100, cd: 2.5, desc: 'Atira uma tarte de natas: fica com a cara cheia de creme!' },
 ];
 export const EFFECTS = [
   { id: 'e-stars', name: 'Rasto de estrelas', icon: '⭐', price: 150, earn: 'obby' },

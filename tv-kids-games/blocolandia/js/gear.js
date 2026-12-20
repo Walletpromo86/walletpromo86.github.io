@@ -1,6 +1,6 @@
 // Objetos da mochila (brinquedos e ferramentas) escondidos pelos mundos — modelos em estilo desenho animado.
 import * as THREE from 'three';
-import { sph, cap, cone, cyl, tor, box, tube, shape, starShape, heartShape, glow, toon, texMat, paint, inkAll, bake } from './toon.js?v=20261220f';
+import { sph, cap, cone, cyl, tor, box, tube, shape, starShape, heartShape, glow, toon, texMat, paint, inkAll, bake } from './toon.js?v=20261220g';
 
 /** use: ação ao tocar no botão · passive: poder enquanto se segura · mount: 'feet' fica debaixo dos pés */
 export const GEAR = [
@@ -21,7 +21,7 @@ export const GEAR = [
   { id: 'g-tramp', name: 'Trampolim de bolso', icon: '🟣', use: 'tramp', tip: 'Põe um trampolim à tua frente', where: 'city', hint: '🏙️ Cidade — no telhado de um prédio' },
   { id: 'g-hammer', name: 'Martelo de brinquedo', icon: '🔨', use: 'hammer', tip: 'Boing! Achata os outros por uns segundos', where: 'giant', hint: '🌋 Obby Gigante — a meio do caminho' },
   { id: 'g-teleport', name: 'Varinha de teletransporte', icon: '✨', use: 'teleport', tip: 'Vai ter com a família (ou volta ao último ponto)', where: 'giant', hint: '🌋 Obby Gigante — na meta' },
-  { id: 'g-spring', name: 'Botas de mola', icon: '🦘', passive: 'spring', tip: 'Saltas muito mais alto', where: 'floors', hint: '🏢 Torre dos Pisos — no piso 4' },
+  { id: 'g-spring', name: 'Botas de mola', icon: '🦘', passive: 'spring', mount: 'feet', tip: 'Molas nos pés: saltas muito mais alto!', where: 'floors', hint: '🏢 Torre dos Pisos — no piso 4' },
   { id: 'g-confetti', name: 'Canhão de confetis', icon: '🎉', use: 'confetti', tip: 'Festa! Toda a gente festeja', where: 'floors', hint: '🏢 Torre dos Pisos — no piso 7' },
   { id: 'g-balloon', name: 'Balão de hélio', icon: '🎈', passive: 'balloon', tip: 'Saltas mais alto e desces devagarinho', where: 'floors', hint: '🏢 Torre dos Pisos — no telhado' },
 ];
@@ -43,7 +43,7 @@ export function buildGearModel(id, { ink = true, merge = true } = {}) {
     case 'g-binoc': [-1, 1].forEach((s) => { const c = cyl(g, 0.07, 0.07, 0.24, '#37474f', s * 0.09, 0.2, 0); }); box(g, 0.1, 0.06, 0.06, '#263238', 0, 0.2, 0, 0.02); break;
     case 'g-speed': for (let i = 0; i < 4; i++) tor(g, 0.13, 0.03, i % 2 ? '#29b6f6' : '#1565c0', 0, 0.12 + i * 0.08, 0, 0.006).rotation.x = Math.PI / 2; cap(g, 0.03, 0.15, '#90a4ae', 0, -0.02, 0); break;
     case 'g-gravity': for (let i = 0; i < 4; i++) tor(g, 0.13, 0.03, i % 2 ? '#ab47bc' : '#6a1b9a', 0, 0.12 + i * 0.08, 0, 0.006).rotation.x = Math.PI / 2; cap(g, 0.03, 0.15, '#90a4ae', 0, -0.02, 0); break;
-    case 'g-spring': for (let i = 0; i < 5; i++) tor(g, 0.1, 0.025, '#ffca28', 0, 0.08 + i * 0.07, 0, 0.006).rotation.x = Math.PI / 2; sph(g, 0.13, 0.07, 0.18, '#e53935', 0, 0.45, 0.04); break;
+    case 'g-spring': [-0.165, 0.165].forEach((x) => { for (let i = 0; i < 4; i++) tor(g, 0.09, 0.022, '#ffca28', x, -0.08 + i * 0.045, 0.03, 0.005).rotation.x = Math.PI / 2; cyl(g, 0.13, 0.13, 0.03, '#e53935', x, -0.11, 0.03, 16); }); break;
     case 'g-umbrella': cap(g, 0.02, 0.7, '#5d4037', 0, 0.35, 0); { const c = cone(g, 0.5, 0.25, '#e53935', 0, 0.78, 0, 8); } sph(g, 0.03, 0.03, 0.03, '#ffd600', 0, 0.93, 0); break;
     case 'g-balloon': tube(g, [[0, 0, 0], [0.02, 0.4, 0], [-0.02, 0.8, 0]], 0.006, '#eeeeee', 0, false); sph(g, 0.28, 0.33, 0.28, '#ff4081', 0, 1.1, 0); cone(g, 0.05, 0.07, '#ff4081', 0, 0.76, 0); break;
     case 'g-magnet': { const t = tor(g, 0.17, 0.06, '#e53935', 0, 0.35, 0, 0.012, Math.PI); [-1, 1].forEach((s) => { cyl(g, 0.06, 0.06, 0.12, '#cfd8dc', s * 0.17, 0.29, 0); }); } break;

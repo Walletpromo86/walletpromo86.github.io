@@ -25,8 +25,29 @@ export class World {
   constructor(scene) {
     this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
     this.solids = []; this.lavas = []; this.movers = []; this.coins = []; this.checkpoints = []; this.triggers = [];
-    this.gearSpots = []; this.spinners = []; this.fans = []; this.climbs = []; this.timed = []; this.belts = []; this.powerups = []; this.anims = [];
+    this.gearSpots = []; this.ramps = []; this.spinners = []; this.fans = []; this.climbs = []; this.timed = []; this.belts = []; this.powerups = []; this.anims = [];
     this.waypoints = []; this.t = 0; this.spawn = new THREE.Vector3(0, 1, 0); this.killY = -30;
+  }
+  /** Junta todos os blocos parados num só desenho por material (muito mais leve no telemóvel). */
+  finalize() {
+    const groups = new Map(), done = [];
+    for (const m of this.group.children) {
+      if (!m.isMesh || m.userData.dyn || !m.visible || Array.isArray(m.material) || m.material.transparent) continue;
+      const g = m.geometry; if (!g.index || !g.attributes.normal) continue; const needUV = !!m.material.map; if (needUV && !g.attributes.uv) continue;
+      const k = m.material.uuid; if (!groups.has(k)) groups.set(k, { mat: m.material, list: [], uv: needUV }); groups.get(k).list.push(m); done.push(m);
+    }
+    const M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
+    for (const { mat, list, uv } of groups.values()) {
+      if (list.length < 2) { list.forEach((m) => done.splice(done.indexOf(m), 1)); continue; }
+      let nv = 0, ni = 0; for (const m of list) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uvs = uv ? new Float32Array(nv * 2) : null, idx = new Uint32Array(ni); let vo = 0, io = 0;
+      for (const m of list) { m.updateMatrix(); M.copy(m.matrix); N3.getNormalMatrix(M); const g = m.geometry, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, I = g.index.array;
+        for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); pos[(vo + i) * 3] = v.x; pos[(vo + i) * 3 + 1] = v.y; pos[(vo + i) * 3 + 2] = v.z; v.fromBufferAttribute(Nn, i).applyMatrix3(N3).normalize(); nor[(vo + i) * 3] = v.x; nor[(vo + i) * 3 + 1] = v.y; nor[(vo + i) * 3 + 2] = v.z; if (uvs) { uvs[(vo + i) * 2] = U.getX(i); uvs[(vo + i) * 2 + 1] = U.getY(i); } }
+        for (let t = 0; t < I.length; t++) idx[io++] = I[t] + vo; vo += P.count; }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (uvs) geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+      this.group.add(new THREE.Mesh(geo, mat));
+    }
+    for (const m of done) { this.group.remove(m); m.userData.merged = true; }
   }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); }); }
 
@@ -40,15 +61,15 @@ export class World {
   /** Plataforma onde se salta (entra na rota dos outros jogadores). */
   plat(x, y, z, w, h, d, color) { return this.block(x, y, z, w, h, d, color, { wp: true }); }
   mover(x, y, z, w, h, d, color, axis, amp, speed, phase = 0) {
-    const s = this.plat(x, y, z, w, h, d, color); s.base = { x, y, z }; s.axis = axis; s.amp = amp; s.speed = speed; s.phase = phase; this.movers.push(s); return s;
+    const s = this.plat(x, y, z, w, h, d, color); s.m.userData.dyn = true; s.base = { x, y, z }; s.axis = axis; s.amp = amp; s.speed = speed; s.phase = phase; this.movers.push(s); return s;
   }
   deco(x, y, z, w, h, d, color) { const m = new THREE.Mesh(BOX, flat(color)); m.scale.set(w, h, d); m.position.set(x, y, z); this.group.add(m); return m; }
   lava(x, y, z, w, h, d, opts = {}) {
     const m = new THREE.Mesh(BOX, flat('#ff5722', '#bf360c')); m.scale.set(w, h, d); m.position.set(x, y, z); this.group.add(m);
-    const l = { m, x, y, z, w, h, d }; if (opts.axis) { l.base = { x, y, z }; l.axis = opts.axis; l.amp = opts.amp; l.speed = opts.speed; l.phase = opts.phase || 0; this.movers.push(l); }
+    const l = { m, x, y, z, w, h, d }; if (opts.axis) { m.userData.dyn = true; l.base = { x, y, z }; l.axis = opts.axis; l.amp = opts.amp; l.speed = opts.speed; l.phase = opts.phase || 0; this.movers.push(l); }
     this.lavas.push(l); return l;
   }
-  coin(x, y, z, value = 5) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 20), flat('#ffd600', '#5d4300')); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); this.group.add(m); this.coins.push({ m, x, y, z, value, got: false }); }
+  coin(x, y, z, value = 5) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 20), flat('#ffd600', '#5d4300')); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.userData.dyn = true; this.group.add(m); this.coins.push({ m, x, y, z, value, got: false }); }
   checkpoint(x, y, z) {
     const g = new THREE.Group(); const pad = new THREE.Mesh(BOX, flat('#9e9e9e')); pad.scale.set(1.6, 0.12, 1.6); pad.position.y = 0.06; g.add(pad);
     g.position.set(x, y, z); this.group.add(g); const cp = { x, y, z, pad, on: false, index: this.checkpoints.length, wpIndex: this.waypoints.length - 1 }; this.checkpoints.push(cp); return cp;
@@ -73,11 +94,11 @@ export class World {
   }
   /** Plataforma que aparece e desaparece (pisca antes de sumir). */
   vanish(x, y, z, w, h, d, color, period = 3, phase = 0) {
-    const s = this.plat(x, y, z, w, h, d, color); s.m.material = s.m.material.clone(); s.m.material.transparent = true;
+    const s = this.plat(x, y, z, w, h, d, color); s.m.userData.dyn = true; s.m.material = s.m.material.clone(); s.m.material.transparent = true;
     s.cycle = { period, phase }; this.timed.push(s); return s;
   }
   /** Plataforma que cai pouco depois de a pisarem (e volta passado um bocado). */
-  crumble(x, y, z, w, h, d, color = '#bcaaa4') { const s = this.plat(x, y, z, w, h, d, color); s.crumble = true; s.home = y; s.m.material = s.m.material.clone(); this.timed.push(s); return s; }
+  crumble(x, y, z, w, h, d, color = '#bcaaa4') { const s = this.plat(x, y, z, w, h, d, color); s.m.userData.dyn = true; s.crumble = true; s.home = y; s.m.material = s.m.material.clone(); this.timed.push(s); return s; }
   /** Tapete rolante. */
   conveyor(x, y, z, w, h, d, dx, dz, speed = 3.5) {
     const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#37474f'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffca28';
@@ -125,6 +146,36 @@ export class World {
     return top;
   }
   isOff(s) { return !!s.off; }
+  /** Rampa (subida/descida). slide=true faz escorregar (escorrega). */
+  ramp(x0, z0, y0, x1, z1, y1, width, color = '#a1887f', opts = {}) {
+    const len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len, dy = y1 - y0, th = opts.thick ?? 0.4;
+    const r = { x0, z0, y0, x1, z1, y1, w: width, len, dx, dz, slide: !!opts.slide, top: Math.max(y0, y1), ramp: true };
+    const L = Math.hypot(len, dy); const m = new THREE.Mesh(new THREE.BoxGeometry(width, th, L), flat(color)); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -Math.atan2(dy, len);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2 - th / 2 * Math.cos(Math.atan2(dy, len)), (z0 + z1) / 2); this.group.add(m); r.m = m;
+    if (opts.rails) { [-1, 1].forEach((sd) => { const rl = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.5, L), flat(opts.rails)); rl.rotation.copy(m.rotation); rl.position.set(m.position.x + dz * sd * (width / 2), m.position.y + 0.3, m.position.z - dx * sd * (width / 2)); this.group.add(rl); }); }
+    this.ramps.push(r); return r;
+  }
+  /** Monte: topo plano com 4 rampas à volta. */
+  hill(x, z, h, top, slope, color = '#7cb342') {
+    this.block(x, h / 2, z, top, h, top, color); const a = top / 2;
+    this.ramp(x, z - a - slope, 0, x, z - a, h, top, color, { thick: 0.6 }); this.ramp(x, z + a + slope, 0, x, z + a, h, top, color, { thick: 0.6 });
+    this.ramp(x - a - slope, z, 0, x - a, z, h, top, color, { thick: 0.6 }); this.ramp(x + a + slope, z, 0, x + a, z, h, top, color, { thick: 0.6 });
+  }
+  /** Plataforma que segue um caminho fn(t) -> {x,y,z,ry} (carros, rodas gigantes, carrosséis). Leva quem está em cima. */
+  pathMover(w, h, d, fn, opts = {}) {
+    const p0 = fn(0); const s = this.plat(p0.x, p0.y, p0.z, w, h, d, opts.color || '#9e9e9e'); s.m.userData.dyn = true; s.base = { x: p0.x, y: p0.y, z: p0.z }; s.fn = fn; s.w0 = w; s.d0 = d;
+    if (opts.visual) { s.m.visible = false; s.vis = opts.visual; this.group.add(opts.visual); }
+    const i = this.waypoints.indexOf(s); if (i >= 0) this.waypoints.splice(i, 1); this.movers.push(s); return s;
+  }
+  /** Caminho retangular (para carros à volta de um quarteirão). */
+  static loopPath(x0, z0, x1, z1, y, speed, offset = 0) {
+    const W = x1 - x0, D = z1 - z0, P = 2 * (W + D);
+    return (t) => { let s = ((t * speed + offset) % P + P) % P;
+      if (s < W) return { x: x0 + s, y, z: z0, ry: Math.PI / 2 }; s -= W;
+      if (s < D) return { x: x1, y, z: z0 + s, ry: 0 }; s -= D;
+      if (s < W) return { x: x1 - s, y, z: z1, ry: -Math.PI / 2 }; s -= W;
+      return { x: x0, y, z: z1 - s, ry: Math.PI }; };
+  }
   gear(id, x, y, z) { this.gearSpots.push({ id, x, y, z }); }
   /** Escadaria: n degraus a partir de (x,y0,z) no sentido (dx,dz). */
   stairs(x, y0, z, dx, dz, n, w = 3, stepH = 0.5, stepD = 1, color = '#bcaaa4') {
@@ -143,6 +194,7 @@ export class World {
   update(dt) {
     this.t += dt;
     for (const sp of this.spinners) { sp.a += sp.speed * dt; sp.g.rotation.y = -sp.a; }
+    for (const f of this.anims) f(dt, this.t);
     for (const f of this.fans) { f.blades.rotation.y += dt * 14; f.rings.forEach((r, i) => { const k = ((this.t * 0.6 + i / f.rings.length) % 1); r.position.y = f.y + k * f.h; r.material.opacity = 0.6 * (1 - k); }); }
     for (const b of this.belts) { const t = b.belt.tex; t.offset.y -= dt * b.belt.speed * 0.5; }
     for (const p of this.powerups) { p.g.rotation.y += dt * 2; p.g.position.y = p.y + Math.sin(this.t * 2.5) * 0.15; if (p.off > 0) { p.off -= dt; p.g.visible = p.off <= 0; } }
@@ -153,9 +205,10 @@ export class World {
       }
     }
     for (const s of this.movers) {
-      const ox = s.x, oy = s.y, oz = s.z, o = Math.sin(this.t * s.speed + s.phase) * s.amp;
-      s.x = s.base.x + (s.axis === 'x' ? o : 0); s.y = s.base.y + (s.axis === 'y' ? o : 0); s.z = s.base.z + (s.axis === 'z' ? o : 0);
-      s.dx = s.x - ox; s.dy = s.y - oy; s.dz = s.z - oz; s.top = s.y + s.h / 2; s.m.position.set(s.x, s.y, s.z);
+      const ox = s.x, oy = s.y, oz = s.z;
+      if (s.fn) { const p = s.fn(this.t); s.x = p.x; s.y = p.y; s.z = p.z; if (p.ry !== undefined) { const sw = Math.abs(Math.sin(p.ry)) > 0.707; s.w = sw ? s.d0 : s.w0; s.d = sw ? s.w0 : s.d0; if (s.vis) s.vis.rotation.y = p.ry; } if (s.vis) s.vis.position.set(s.x, s.y - s.h / 2, s.z); }
+      else { const o = Math.sin(this.t * s.speed + s.phase) * s.amp; s.x = s.base.x + (s.axis === 'x' ? o : 0); s.y = s.base.y + (s.axis === 'y' ? o : 0); s.z = s.base.z + (s.axis === 'z' ? o : 0); }
+      s.dx = s.x - ox; s.dy = s.y - oy; s.dz = s.z - oz; if (Math.abs(s.dx) + Math.abs(s.dy) + Math.abs(s.dz) > 3) s.dx = s.dy = s.dz = 0; s.top = s.y + s.h / 2; if (s.m) s.m.position.set(s.x, s.y, s.z);
     }
     for (const c of this.coins) if (!c.got) c.m.rotation.z = this.t * 3;
     if (this.onUpdate) this.onUpdate(dt, this.t);
@@ -184,7 +237,7 @@ export class Body {
     if (this.fly > 0) this.fly -= dt;
     const len = Math.min(1, Math.hypot(dir.x, dir.z)); const target = SPEED * this.speedMul * len;
     const nx = len > 0 ? dir.x / Math.hypot(dir.x, dir.z) : 0, nz = len > 0 ? dir.z / Math.hypot(dir.x, dir.z) : 0;
-    const acc = this.ground ? 14 : this.inFanPrev ? 11 : 6;
+    const acc = this.sliding ? 2 : this.ground ? 14 : this.inFanPrev ? 12 : 10;
     V.x += (nx * target - V.x) * Math.min(1, acc * dt); V.z += (nz * target - V.z) * Math.min(1, acc * dt);
     if (len > 0.1) this.face = Math.atan2(nx, nz);
     let jumped = false;
@@ -194,7 +247,7 @@ export class Body {
     // escadas
     for (const c of world.climbs) if (Math.abs(P.x - c.x) < c.w / 2 && Math.abs(P.z - c.z) < c.d / 2 && this.p.y - HH > c.y - 0.3 && this.p.y - HH < c.y + c.h) { this.climbing = true; if (len > 0.1 || held) V.y = 5; else V.y = Math.max(V.y, 0); }
     // vento das ventoinhas
-    for (const f of world.fans) { const feet = P.y - HH; if (Math.abs(P.x - f.x) < f.w / 2 && Math.abs(P.z - f.z) < f.d / 2 && feet > f.y - 0.4 && feet < f.y + f.h) { this.inFan = f; V.y = Math.min(11, V.y + f.power * dt); } }
+    for (const f of world.fans) { const feet = P.y - HH; if (Math.abs(P.x - f.x) < f.w / 2 && Math.abs(P.z - f.z) < f.d / 2 && feet > f.y - 0.4 && feet < f.y + f.h) { this.inFan = f; const top = f.y + f.h; if (feet < top - 2.5) V.y = Math.min(11, V.y + f.power * dt); else V.y += (1.2 - V.y) * Math.min(1, 7 * dt) - GRAV * dt * 0.98; } } // no topo do vento fica-se a pairar
     // mochila foguete: segurar o salto no ar dá impulso (o combustível recarrega no chão)
     this.jetting = false;
     if (this.jet && !this.climbing && this.fly <= 0) { if (this.ground) this.fuel = Math.min(2.5, this.fuel + dt * 1.5); else if (held && this.fuel > 0) { if (V.y < 8.5) V.y = Math.min(8.5, V.y + 60 * dt); this.fuel -= dt; this.jetting = true; } }
@@ -211,6 +264,17 @@ export class Body {
       if (V.y <= 0 && P.y > s.y) { P.y = s.y + s.h / 2 + HH; V.y = 0; this.ground = s; }
       else if (V.y > 0) { P.y = s.y - s.h / 2 - HH - 1e-3; V.y = 0; }
     }
+    // rampas e escorregas
+    this.sliding = false;
+    if (!this.ground) for (const r of world.ramps) {
+      const px = P.x - r.x0, pz = P.z - r.z0, t = (px * r.dx + pz * r.dz) / r.len; if (t < 0 || t > 1) continue;
+      if (Math.abs(px * r.dz - pz * r.dx) > r.w / 2) continue;
+      const surf = r.y0 + (r.y1 - r.y0) * t, feet = P.y - HH, was = this.onRamp === r;
+      if (V.y <= 0.5 && feet <= surf + (was ? 0.45 : 0.05) && feet >= surf - 0.9) { P.y = surf + HH; V.y = 0; r.top = surf; this.ground = r; this.onRamp = r;
+        if (r.slide) { const down = Math.sign(r.y0 - r.y1); V.x += r.dx * down * 16 * dt; V.z += r.dz * down * 16 * dt; this.sliding = true; }
+        break; }
+    }
+    if (!this.ground || !this.ground.ramp) this.onRamp = null;
     if (this.ground) { this.airLeft = this.airJumps; if (this.ground.crumble && this.ground.trig == null) this.ground.trig = world.t; if (this.ground.bouncy) { V.y = this.ground.bouncy; this.bouncedFrom = this.ground; this.ground = null; this.bounced = true; } }
     // barras giratórias: empurram com força
     for (const sp of world.spinners) {

@@ -23,6 +23,7 @@ export class World {
   constructor(scene) {
     this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
     this.solids = []; this.lavas = []; this.movers = []; this.coins = []; this.checkpoints = []; this.triggers = [];
+    this.spinners = []; this.fans = []; this.climbs = []; this.timed = []; this.belts = []; this.powerups = []; this.anims = [];
     this.waypoints = []; this.t = 0; this.spawn = new THREE.Vector3(0, 1, 0); this.killY = -30;
   }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); }); }
@@ -59,8 +60,81 @@ export class World {
   trigger(x, y, z, w, h, d, fn) { this.triggers.push({ x, y, z, w, h, d, fn, inside: new Set() }); }
   tree(x, z, y = 0) { this.deco(x, y + 1, z, 0.5, 2, 0.5, '#6d4c41'); this.deco(x, y + 2.6, z, 2.2, 1.6, 2.2, '#43a047'); this.deco(x, y + 3.6, z, 1.4, 0.8, 1.4, '#66bb6a'); this.block(x, y + 1, z, 0.5, 2, 0.5, '#6d4c41', { noCollide: false }).m.visible = false; }
 
+  /* ---------- obstáculos avançados ---------- */
+  /** Barra giratória que empurra (não mata). */
+  spinner(x, y, z, len, speed, color = '#e53935') {
+    const g = new THREE.Group(); g.position.set(x, y, z); this.group.add(g);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.1, 16), flat('#455a64')); post.position.y = -0.1; g.add(post);
+    const arm = new THREE.Mesh(BOX, flat(color)); arm.scale.set(len * 2, 0.45, 0.45); g.add(arm);
+    [-1, 1].forEach((s) => { const k = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), flat('#fafafa')); k.position.x = s * len; arm.add(k); k.scale.set(1 / (len * 2), 1 / 0.45, 1 / 0.45); });
+    const sp = { g, x, y, z, len, speed, a: Math.random() * 6 }; this.spinners.push(sp); this.block(x, y - 0.1, z, 0.7, 1.1, 0.7, '#455a64').m.visible = false; return sp;
+  }
+  /** Plataforma que aparece e desaparece (pisca antes de sumir). */
+  vanish(x, y, z, w, h, d, color, period = 3, phase = 0) {
+    const s = this.plat(x, y, z, w, h, d, color); s.m.material = s.m.material.clone(); s.m.material.transparent = true;
+    s.cycle = { period, phase }; this.timed.push(s); return s;
+  }
+  /** Plataforma que cai pouco depois de a pisarem (e volta passado um bocado). */
+  crumble(x, y, z, w, h, d, color = '#bcaaa4') { const s = this.plat(x, y, z, w, h, d, color); s.crumble = true; s.home = y; s.m.material = s.m.material.clone(); this.timed.push(s); return s; }
+  /** Tapete rolante. */
+  conveyor(x, y, z, w, h, d, dx, dz, speed = 3.5) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#37474f'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffca28';
+    g.beginPath(); g.moveTo(16, 44); g.lineTo(32, 20); g.lineTo(48, 44); g.lineTo(40, 44); g.lineTo(32, 32); g.lineTo(24, 44); g.fill();
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+    const along = Math.abs(dz) > Math.abs(dx); t.repeat.set(along ? w : d, along ? d : w); if (!along) t.rotation = dx > 0 ? -Math.PI / 2 : Math.PI / 2; else if (dz < 0) t.rotation = Math.PI;
+    t.center.set(0.5, 0.5);
+    const s = this.plat(x, y, z, w, h, d, '#455a64'); s.m.material = [flat('#455a64'), flat('#455a64'), new THREE.MeshLambertMaterial({ map: t }), flat('#455a64'), flat('#455a64'), flat('#455a64')];
+    s.belt = { x: dx, z: dz, speed, tex: t, along }; this.belts.push(s); return s;
+  }
+  /** Trampolim (força = velocidade do salto). */
+  bouncer(x, y, z, w, d, power = 18, color = '#e91e63') {
+    const s = this.plat(x, y, z, w, 0.5, d, color); s.bouncy = power;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => this.deco(x + a * (w / 2 - 0.2), y - 0.45, z + b * (d / 2 - 0.2), 0.25, 0.5, 0.25, '#616161'));
+    return s;
+  }
+  /** Ventoinha: coluna de vento que faz voar para cima. */
+  fan(x, y, z, w, d, h, power = 44) {
+    const base = this.plat(x, y - 0.25, z, w + 0.6, 0.5, d + 0.6, '#78909c');
+    const blades = new THREE.Group(); blades.position.set(x, y + 0.05, z); this.group.add(blades);
+    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(BOX, flat('#eceff1')); b.scale.set(Math.min(w, d) * 0.45, 0.06, 0.35); b.position.x = Math.min(w, d) * 0.22; const p = new THREE.Group(); p.rotation.y = i * 2.094; p.add(b); blades.add(p); }
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) / 2, Math.min(w, d) / 2, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#e1f5fe', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+    col.position.set(x, y + h / 2, z); this.group.add(col);
+    const rings = []; for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(Math.min(w, d) * 0.38, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6 })); r.rotation.x = Math.PI / 2; r.position.set(x, y, z); this.group.add(r); rings.push(r); }
+    const f = { x, y, z, w, d, h, power, blades, rings, base }; this.fans.push(f); return f;
+  }
+  /** Escada para trepar (encostar e andar para a frente, ou segurar o salto). */
+  ladder(x, y0, z, h, face = 'z', w = 1.4) {
+    const along = face === 'x'; const rail = (o) => this.deco(x + (along ? 0 : o), y0 + h / 2, z + (along ? o : 0), 0.12, h, 0.12, '#8d6e63');
+    rail(-w / 2); rail(w / 2); for (let k = 0.4; k < h; k += 0.5) this.deco(x, y0 + k, z, along ? 0.1 : w, 0.08, along ? w : 0.1, '#a1887f');
+    const c = { x, y: y0, z, w: along ? 1.2 : w + 0.4, d: along ? w + 0.4 : 1.2, h }; this.climbs.push(c); return c;
+  }
+  /** Poder especial que se apanha (fly = voar durante uns segundos). */
+  powerup(x, y, z, kind = 'fly') {
+    const g = new THREE.Group(); g.position.set(x, y, z); this.group.add(g);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 18, 14), new THREE.MeshBasicMaterial({ color: '#b3e5fc', transparent: true, opacity: 0.55 })); g.add(orb);
+    [-1, 1].forEach((s) => { const wg = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), flat('#ffffff', '#4fc3f7')); wg.scale.set(1.2, 0.5, 0.15); wg.position.set(s * 0.32, 0.05, 0); wg.rotation.z = s * 0.5; g.add(wg); });
+    const p = { g, x, y, z, kind, off: 0 }; this.powerups.push(p); return p;
+  }
+  /** Ilha flutuante redonda (decorativa e sólida). */
+  island(x, y, z, r, color = '#7cb342') {
+    const top = this.plat(x, y - 0.4, z, r * 1.8, 0.8, r * 1.8, color);
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(r * 1.05, r * 1.6, 7), flat('#8d6e63')); rock.rotation.x = Math.PI; rock.position.set(x, y - 0.8 - r * 0.8, z); this.group.add(rock);
+    return top;
+  }
+  isOff(s) { return !!s.off; }
+
   update(dt) {
     this.t += dt;
+    for (const sp of this.spinners) { sp.a += sp.speed * dt; sp.g.rotation.y = -sp.a; }
+    for (const f of this.fans) { f.blades.rotation.y += dt * 14; f.rings.forEach((r, i) => { const k = ((this.t * 0.6 + i / f.rings.length) % 1); r.position.y = f.y + k * f.h; r.material.opacity = 0.6 * (1 - k); }); }
+    for (const b of this.belts) { const t = b.belt.tex; t.offset.y -= dt * b.belt.speed * 0.5; }
+    for (const p of this.powerups) { p.g.rotation.y += dt * 2; p.g.position.y = p.y + Math.sin(this.t * 2.5) * 0.15; if (p.off > 0) { p.off -= dt; p.g.visible = p.off <= 0; } }
+    for (const s of this.timed) {
+      if (s.cycle) { const k = ((this.t + s.cycle.phase) % s.cycle.period) / s.cycle.period; s.off = k > 0.62; const blink = k > 0.45 && k <= 0.62; s.m.visible = !s.off; s.m.material.opacity = blink ? (Math.sin(this.t * 30) > 0 ? 1 : 0.35) : 1; }
+      if (s.crumble) {
+        if (s.trig != null) { const e = this.t - s.trig; if (e < 0.7) { s.m.position.x = s.x + Math.sin(this.t * 60) * 0.06; } else if (e < 3.5) { s.off = true; s.m.position.set(s.x, s.home - (e - 0.7) * 6, s.z); s.m.visible = e < 2; } else { s.off = false; s.trig = null; s.m.visible = true; s.m.position.set(s.x, s.home, s.z); } }
+      }
+    }
     for (const s of this.movers) {
       const ox = s.x, oy = s.y, oz = s.z, o = Math.sin(this.t * s.speed + s.phase) * s.amp;
       s.x = s.base.x + (s.axis === 'x' ? o : 0); s.y = s.base.y + (s.axis === 'y' ? o : 0); s.z = s.base.z + (s.axis === 'z' ? o : 0);
@@ -73,7 +147,7 @@ export class World {
   /** Topo do bloco mais alto por baixo de (x,z) abaixo da altura y. */
   groundBelow(x, z, y) {
     let top = -Infinity, hit = null;
-    for (const s of this.solids) if (Math.abs(x - s.x) < s.w / 2 && Math.abs(z - s.z) < s.d / 2) { const t = s.y + s.h / 2; if (t <= y + 0.05 && t > top) { top = t; hit = s; } }
+    for (const s of this.solids) if (!s.off && Math.abs(x - s.x) < s.w / 2 && Math.abs(z - s.z) < s.d / 2) { const t = s.y + s.h / 2; if (t <= y + 0.05 && t > top) { top = t; hit = s; } }
     return { top, hit };
   }
 }
@@ -82,13 +156,15 @@ export const HW = 0.38, HH = 1.0, GRAV = -28, JUMP = 11.2, SPEED = 6.5;
 
 /** Corpo físico de uma personagem (posição = centro). */
 export class Body {
-  constructor(x = 0, y = 1, z = 0) { this.p = new THREE.Vector3(x, y, z); this.v = new THREE.Vector3(); this.ground = null; this.face = 0; this.speedMul = 1; }
+  constructor(x = 0, y = 1, z = 0) { this.p = new THREE.Vector3(x, y, z); this.v = new THREE.Vector3(); this.ground = null; this.face = 0; this.speedMul = 1; this.fly = 0; this.glide = false; this.airJumps = 0; this.airLeft = 0; }
   overlap(s) { return Math.abs(this.p.x - s.x) < HW + s.w / 2 && Math.abs(this.p.y - s.y) < HH + s.h / 2 && Math.abs(this.p.z - s.z) < HW + s.d / 2; }
 
   /** dir: {x,z} pedido (comprimento até 1); devolve 'lava' | 'fell' | null */
-  step(dt, world, dir, jump) {
-    const P = this.p, V = this.v;
+  step(dt, world, dir, jump, held = false) {
+    const P = this.p, V = this.v; this.bounced = false; this.knocked = false; this.climbing = false; this.inFan = false;
     if (this.ground && this.ground.base) { P.x += this.ground.dx; P.y += this.ground.dy; P.z += this.ground.dz; }
+    if (this.ground?.belt) { const b = this.ground.belt; P.x += b.x * b.speed * dt; P.z += b.z * b.speed * dt; }
+    if (this.fly > 0) this.fly -= dt;
     const len = Math.min(1, Math.hypot(dir.x, dir.z)); const target = SPEED * this.speedMul * len;
     const nx = len > 0 ? dir.x / Math.hypot(dir.x, dir.z) : 0, nz = len > 0 ? dir.z / Math.hypot(dir.x, dir.z) : 0;
     const acc = this.ground ? 14 : 6;
@@ -96,14 +172,31 @@ export class Body {
     if (len > 0.1) this.face = Math.atan2(nx, nz);
     let jumped = false;
     if (jump && this.ground) { V.y = JUMP; this.ground = null; jumped = true; }
-    V.y = Math.max(-30, V.y + GRAV * dt);
+    else if (jump && this.airLeft > 0 && this.fly <= 0) { V.y = JUMP * 0.95; this.airLeft--; jumped = true; this.airJumped = true; }
+    // escadas
+    for (const c of world.climbs) if (Math.abs(P.x - c.x) < c.w / 2 + HW && Math.abs(P.z - c.z) < c.d / 2 + HW && this.p.y - HH > c.y - 0.3 && this.p.y - HH < c.y + c.h) { this.climbing = true; if (len > 0.1 || held) V.y = 5; else V.y = Math.max(V.y, 0); }
+    // vento das ventoinhas
+    for (const f of world.fans) { const feet = P.y - HH; if (Math.abs(P.x - f.x) < f.w / 2 && Math.abs(P.z - f.z) < f.d / 2 && feet > f.y - 0.4 && feet < f.y + f.h) { this.inFan = f; V.y = Math.min(11, V.y + f.power * dt); } }
+    if (!this.climbing) {
+      if (this.fly > 0) { V.y += GRAV * 0.35 * dt; if (held) V.y = Math.min(7, V.y + 34 * dt); V.y = Math.max(-3.5, V.y); }
+      else { V.y = Math.max(-30, V.y + GRAV * dt); if (this.glide && held && V.y < -2.6 && !this.inFan) V.y = -2.6; }
+    }
     const S = world.solids;
-    P.x += V.x * dt; for (const s of S) if (this.overlap(s)) { P.x = P.x < s.x ? s.x - s.w / 2 - HW - 1e-3 : s.x + s.w / 2 + HW + 1e-3; V.x = 0; }
-    P.z += V.z * dt; for (const s of S) if (this.overlap(s)) { P.z = P.z < s.z ? s.z - s.d / 2 - HW - 1e-3 : s.z + s.d / 2 + HW + 1e-3; V.z = 0; }
+    P.x += V.x * dt; for (const s of S) if (!s.off && this.overlap(s)) { P.x = P.x < s.x ? s.x - s.w / 2 - HW - 1e-3 : s.x + s.w / 2 + HW + 1e-3; V.x = 0; }
+    P.z += V.z * dt; for (const s of S) if (!s.off && this.overlap(s)) { P.z = P.z < s.z ? s.z - s.d / 2 - HW - 1e-3 : s.z + s.d / 2 + HW + 1e-3; V.z = 0; }
     P.y += V.y * dt; this.ground = null;
-    for (const s of S) if (this.overlap(s)) {
+    for (const s of S) if (!s.off && this.overlap(s)) {
       if (V.y <= 0 && P.y > s.y) { P.y = s.y + s.h / 2 + HH; V.y = 0; this.ground = s; }
       else if (V.y > 0) { P.y = s.y - s.h / 2 - HH - 1e-3; V.y = 0; }
+    }
+    if (this.ground) { this.airLeft = this.airJumps; if (this.ground.crumble && this.ground.trig == null) this.ground.trig = world.t; if (this.ground.bouncy) { V.y = this.ground.bouncy; this.ground = null; this.bounced = true; } }
+    // barras giratórias: empurram com força
+    for (const sp of world.spinners) {
+      if (P.y - HH > sp.y + 0.35 || P.y + HH < sp.y - 0.35) continue;
+      const cx = Math.cos(sp.a) * sp.len, cz = Math.sin(sp.a) * sp.len; const px = P.x - sp.x, pz = P.z - sp.z;
+      const t = Math.max(-1, Math.min(1, (px * cx + pz * cz) / (sp.len * sp.len))); const qx = px - cx * t, qz = pz - cz * t, dd = Math.hypot(qx, qz);
+      if (dd < HW + 0.25) { const side = (Math.sign(t) || 1) * Math.sign(sp.speed); const tx = -Math.sin(sp.a) * side, tz = Math.cos(sp.a) * side; const k = Math.min(1, Math.abs(t) + 0.4);
+        V.x = (qx / (dd || 1)) * 5 + tx * 9 * k; V.z = (qz / (dd || 1)) * 5 + tz * 9 * k; V.y = 6.5; this.ground = null; this.knocked = true; P.x += (qx / (dd || 1)) * 0.2; P.z += (qz / (dd || 1)) * 0.2; }
     }
     this.jumped = jumped;
     for (const l of world.lavas) if (Math.abs(P.x - l.x) < HW + l.w / 2 - 0.05 && Math.abs(P.y - l.y) < HH + l.h / 2 - 0.05 && Math.abs(P.z - l.z) < HW + l.d / 2 - 0.05) return 'lava';

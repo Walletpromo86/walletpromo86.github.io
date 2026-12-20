@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261218c';
-import { Body, HH } from './engine.js?v=20261218c';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261218c';
-import { Bot, NAMES } from './bots.js?v=20261218c';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261218c';
-import { buildPetModel, buildPetHat } from './extras.js?v=20261218c';
-import { inkAll, disposeOwn } from './toon.js?v=20261218c';
+import { Avatar } from './avatar.js?v=20261220a';
+import { Body, HH } from './engine.js?v=20261220a';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261220a';
+import { Bot, NAMES } from './bots.js?v=20261220a';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220a';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261220a';
+import { inkAll, disposeOwn } from './toon.js?v=20261220a';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -48,7 +48,7 @@ const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshB
 shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
 
 /* ================= estado ================= */
-const me = { body: new Body(), avatar: null };
+const me = { body: new Body(), avatar: null }; me.body.isPlayer = true;
 me.avatar = new Avatar(save.avatar, save.name); scene.add(me.avatar.root); me.avatar.buildPet(scene);
 me.avatar.setName(save.name, 'rgba(41,98,255,.6)');
 let world = null, bots = [], mode = 'title', lobbyAge = 0, serverId = 0, raceState = null, worldStart = 0, deaths = 0;
@@ -104,7 +104,7 @@ function updServer() { $('server').textContent = `👥 ${bots.length + 1}`; }
 /* ================= mundos ================= */
 function clearWorld() {
   clearTimeout(joinTimer); bots.forEach((b) => b.avatar.dispose()); bots = [];
-  if (world) world.dispose(); world = null; raceState = null; hideState = null; $('count').classList.add('hidden'); show('buildBar', false); ghost.visible = false;
+  if (world) world.dispose(); world = null; me.body.fly = 0; raceState = null; hideState = null; $('count').classList.add('hidden'); show('buildBar', false); ghost.visible = false;
 }
 function loadWorld(id, fromPortal) {
   closePanels(); show('hud', false);
@@ -177,13 +177,13 @@ function hideTick(dt) {
   if (h.phase === 'count') {
     h.t -= dt; const n = Math.ceil(h.t - 0.5); c.classList.remove('hidden'); const txt = n > 0 ? `🙈 ${n}` : 'Vou procurar!';
     if (c.textContent !== txt) { c.textContent = txt; c.style.fontSize = n > 0 ? '90px' : '52px'; tone(n > 0 ? 500 : 900, 0.12, 'triangle', 0.07); }
-    if (h.t <= 0.3) { h.phase = 'seek'; setTimeout(() => { c.classList.add('hidden'); c.style.fontSize = ''; }, 700); bots.forEach((b) => { if (!b.hiding) { b.body.teleport(new THREE.Vector3(b.spot.x, 0, b.spot.z)); b.hiding = true; b.avatar.emote('sit'); if (b.avatar.tag) b.avatar.tag.visible = false; } }); toast('Encontra toda a gente! 🔍', 2000); }
+    if (h.t <= 0.3) { h.phase = 'seek'; setTimeout(() => { c.classList.add('hidden'); c.style.fontSize = ''; }, 700); bots.forEach((b) => { if (!b.hiding) { b.body.teleport(new THREE.Vector3(b.spot.x, b.spot.y, b.spot.z)); b.hiding = true; b.avatar.emote('sit'); if (b.avatar.tag) b.avatar.tag.visible = false; } }); toast('Encontra toda a gente! 🔍', 2000); }
     return;
   }
   if (h.phase !== 'seek') return;
   h.left -= dt;
   $('where').textContent = `🔍 ${h.found}/${h.total} · ${fmt(Math.max(0, h.left))}`;
-  for (const b of bots) if (b.hiding && !b.found && Math.hypot(b.body.p.x - me.body.p.x, b.body.p.z - me.body.p.z) < 2.3) {
+  for (const b of bots) if (b.hiding && !b.found && Math.hypot(b.body.p.x - me.body.p.x, b.body.p.z - me.body.p.z) < 2.3 && Math.abs(b.body.p.y - me.body.p.y) < 2.5) {
     b.reveal(ctx); h.found++; save.coins += 10; store(); updCoins(); sfx.coin(); toast(`Encontraste ${b.name}! +10 🪙`);
   }
   if (h.found >= h.total || h.left <= 0) endHide();
@@ -208,9 +208,10 @@ function startBuild() {
   saved.forEach((c) => world.place(c.x, c.y, c.z, c.c, true));
   const bar = $('buildBar');
   bar.innerHTML = BUILD_COLORS.map((c) => `<button class="sw ${c === buildColor ? 'sel' : ''}" style="background:${c}" data-bc="${c}"></button>`).join('') +
-    '<button class="btn y" id="bPlace">🧱 Pôr</button><button class="btn g" id="bRemove">✖ Tirar</button>';
+    '<button class="btn y" id="bPlace">🧱 Pôr</button><button class="btn g" id="bRemove">✖ Tirar</button><button class="btn" id="bFly">🕊️ Voar</button>';
   bar.querySelectorAll('[data-bc]').forEach((b) => b.onclick = () => { buildColor = b.dataset.bc; bar.querySelectorAll('[data-bc]').forEach((x) => x.classList.toggle('sel', x === b)); ghost.material.color.set(buildColor); sfx.pop(); });
   $('bPlace').onclick = placeBlock; $('bRemove').onclick = removeBlock;
+  $('bFly').onclick = () => { const on = me.body.fly < 1e6; me.body.fly = on ? 1e9 : 0; $('bFly').textContent = on ? '🚶 Andar' : '🕊️ Voar'; sfx.pop(); if (on) toast('Segura o botão de saltar para subir 🕊️', 2200); };
   ghost.material.color.set(buildColor); ghost.visible = true; show('buildBar', true);
   toast(saved.length ? `A tua construção (${saved.length} blocos) está guardada 🧱` : 'Escolhe uma cor e carrega em 🧱 Pôr', 2400);
 }
@@ -248,9 +249,9 @@ function dailyPrize() {
 }
 
 /* ================= comandos ================= */
-const keys = {}; let joy = { x: 0, y: 0 }, jumpPressed = false;
-addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') { jumpPressed = true; e.preventDefault(); } });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+const keys = {}; let joy = { x: 0, y: 0 }, jumpPressed = false, jumpHeld = false;
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') { if (!e.repeat) jumpPressed = true; jumpHeld = true; e.preventDefault(); } });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Space') jumpHeld = false; });
 const stick = $('stick'), knob = $('knob'); let stickId = null, camId = null, camLast = null;
 stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); audio(); });
 stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) moveStick(e); });
@@ -258,8 +259,8 @@ const endStick = (e) => { if (e.pointerId === stickId) { stickId = null; joy = {
 stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
 function moveStick(e) { const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const max = r.width / 2 - 10, d = Math.hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; joy = { x: dx / max, y: dy / max }; }
 const jb = $('jump');
-jb.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; jb.classList.add('on'); audio(); });
-['pointerup', 'pointercancel'].forEach((ev) => jb.addEventListener(ev, () => jb.classList.remove('on')));
+jb.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; jumpHeld = true; jb.setPointerCapture?.(e.pointerId); jb.classList.add('on'); audio(); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => jb.addEventListener(ev, () => { jumpHeld = false; jb.classList.remove('on'); }));
 canvas.addEventListener('pointerdown', (e) => { if (camId === null) { camId = e.pointerId; camLast = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
 canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== camId) return; camYaw -= (e.clientX - camLast.x) * 0.008; camPitch = Math.max(0.05, Math.min(1.25, camPitch + (e.clientY - camLast.y) * 0.005)); camLast = { x: e.clientX, y: e.clientY }; });
 ['pointerup', 'pointercancel'].forEach((ev) => canvas.addEventListener(ev, (e) => { if (e.pointerId === camId) camId = null; }));
@@ -274,8 +275,13 @@ function playerStep(dt) {
   const s = Math.sin(camYaw), c = Math.cos(camYaw);
   let dir = { x: -ix * c + iz * s, z: ix * s + iz * c };
   if (mode !== 'play' || (raceState && !raceState.started) || me.finished || hideState?.phase === 'count') dir = { x: 0, z: 0 };
-  const res = B.step(dt, world, dir, jumpPressed && mode === 'play'); if (B.jumped) sfx.jump();
-  if (B.ground?.bouncy) { B.v.y = 17; B.ground = null; sfx.jump(); }
+  if (window.__bl?.forceDir) dir = window.__bl.forceDir;
+  const res = B.step(dt, world, dir, jumpPressed && mode === 'play', jumpHeld && mode === 'play'); if (B.jumped || B.bounced) sfx.jump();
+  if (B.knocked && !me.knockT) { me.knockT = 0.6; tone(180, 0.12, 'sawtooth', 0.06); } if (me.knockT) me.knockT = Math.max(0, me.knockT - dt);
+  for (const pu of world.powerups) if (pu.off <= 0 && Math.hypot(B.p.x - pu.x, B.p.y - pu.y, B.p.z - pu.z) < 1.5) { pu.off = 20; pu.g.visible = false; B.fly = 12; sfx.buy(); toast('🪽 Podes voar 12 segundos! Segura o botão de saltar', 2600); }
+  { const fl = $('flyT'); if (B.fly > 0) { fl.classList.remove('hidden'); fl.textContent = `🪽 ${Math.ceil(B.fly)}s`; } else fl.classList.add('hidden'); }
+  if (B.inFan && !me.fanHint) { me.fanHint = true; toast('🌬️ O vento leva-te para cima!', 1800); }
+  if (B.climbing && !me.climbHint) { me.climbHint = true; toast('🪜 Anda para a escada para subir', 1800); }
   jumpPressed = false;
   if (res) { deaths++; sfx.die(); toast(res === 'lava' ? 'Ai, lava! 🔥' : 'Ups!'); B.teleport(me.cpPos); }
   // moedas, pontos de controlo, chegada
@@ -373,7 +379,7 @@ function drawShop() {
     }
     const list = itemsFor(shopTab);
     if (list.length) h += `<div class="grid">${list.map((i) => { const own = save.owned.includes(i.id), sel = a[i.slot] === i.id;
-      return `<button class="it ${sel ? 'sel' : ''}" data-item="${i.id}"><span class="e"><img class="th" data-th="${i.id}" alt="">${i.icon}</span>${i.name}${own ? (sel ? '<span class="ok">✔ A usar</span>' : '<span class="ok">Teu</span>') : `<span class="pr">🪙 ${i.price}</span>`}</button>`; }).join('')}</div>`;
+      return `<button class="it ${sel ? 'sel' : ''}" data-item="${i.id}"><span class="e"><img class="th" data-th="${i.id}" alt="">${i.icon}</span>${i.name}${POWERS[i.id] ? `<small style="display:block;color:#0288d1;font-weight:800">${POWERS[i.id]}</small>` : ''}${own ? (sel ? '<span class="ok">✔ A usar</span>' : '<span class="ok">Teu</span>') : `<span class="pr">🪙 ${i.price}</span>`}</button>`; }).join('')}</div>`;
   }
   $('shopBody').innerHTML = h;
   $('shopBody').querySelectorAll('[data-color]').forEach((b) => b.onclick = () => { save.avatar[S.colorKey || S.slot] = b.dataset.color; applyAvatar(); drawShop(); sfx.pop(); });
@@ -391,7 +397,14 @@ function tapItem(it) {
     $('mNo').onclick = () => { closeModal(); me.avatar.setConfig(prevCfg, scene); };
   });
 }
-function applyAvatar() { store(); me.avatar.setConfig(save.avatar, scene); me.avatar.setName(save.name, 'rgba(41,98,255,.6)'); }
+function applyAvatar() { store(); me.avatar.setConfig(save.avatar, scene); me.avatar.setName(save.name, 'rgba(41,98,255,.6)'); setAbilities(); }
+const POWERS = { 'back-jet': '🚀 salto duplo', ...Object.fromEntries(['back-angel', 'back-fairy', 'back-dragon', 'back-butterfly', 'back-bat', 'back-bee', 'back-phoenix', 'back-cape', 'back-balloon'].map((k) => [k, '🪽 plana no ar'])) };
+/** Itens das costas dão poderes: asas e capa planam, mochila foguete dá salto duplo. */
+function setAbilities() {
+  const bk = save.avatar.back || '';
+  me.body.glide = ['back-angel', 'back-fairy', 'back-dragon', 'back-butterfly', 'back-bat', 'back-bee', 'back-phoenix', 'back-cape', 'back-balloon'].includes(bk);
+  me.body.airJumps = bk === 'back-jet' ? 1 : 0;
+}
 
 /* ---- chat ---- */
 const PHRASES = ['olá! 👋', 'queres ser meu amigo?', 'bora ao obby!', 'bora para a torre!', 'bora corrida!', 'gosto da tua roupa', 'segue-me!', 'gg', 'lol 😂', 'espera por mim!', 'consegui! 🎉', 'adeus!'];
@@ -483,7 +496,7 @@ const thumbCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const VIEW = { eyes: [1.97, 1.45, 0], mouth: [1.92, 1.5, 0], hair: [2.05, 2.3, 0.35], hat: [2.2, 2.6, 0.35], glasses: [1.97, 1.6, 0.2], top: [1.25, 2.0, 0.25], pattern: [1.3, 1.7, 0], bottom: [0.62, 2.1, 0.25], shoes: [0.12, 1.4, 0.6], back: [1.3, 3.2, Math.PI - 0.5] };
 function thumbFor(it) {
   if (!thumbR) { try { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setSize(112, 112); thumbR.setPixelRatio(1); } catch (e) { return null; } }
-  const cfg = { ...save.avatar, [it.slot]: it.id }; const key = it.id + JSON.stringify(cfg);
+  const cfg = { ...save.avatar, [it.slot]: it.id }; if (it.slot === 'back') cfg.hair = 'hair-short'; const key = it.id + JSON.stringify(cfg);
   if (thumbCache.has(key)) return thumbCache.get(key);
   let root;
   if (it.slot === 'pet' || it.slot === 'petHat') {
@@ -510,3 +523,13 @@ function stepThumbs() {
   }
   if (thumbQ.length) requestAnimationFrame(stepThumbs); else thumbBusy = false;
 }
+
+setAbilities();
+
+/* ================= baús do céu (prémio uma vez por dia) ================= */
+function openChest(id, coins) {
+  const k = 'chest:' + id, today = new Date().toISOString().slice(0, 10);
+  save.chests = save.chests || {}; if (save.chests[k] === today) { toast('Este baú já foi aberto hoje 🎁 Volta amanhã!', 2200); return; }
+  save.chests[k] = today; save.coins += coins; store(); updCoins(); sfx.win(); toast(`🎁 Baú do céu: +${coins} 🪙`, 2600); me.avatar.emote('cheer');
+}
+window.__openChest = openChest;

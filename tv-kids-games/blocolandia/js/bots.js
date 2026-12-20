@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261218c';
-import { Body, HH } from './engine.js?v=20261218c';
-import { randomAvatar } from './items.js?v=20261218c';
+import { Avatar } from './avatar.js?v=20261220a';
+import { Body, HH } from './engine.js?v=20261220a';
+import { randomAvatar } from './items.js?v=20261220a';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
@@ -61,7 +61,7 @@ export class Bot {
     else if (!this.finished) ({ dir, jump } = this.courseBrain(dt, ctx));
     else if (w.race) dir = { x: 0, z: 0 };
 
-    const res = B.step(dt, w, dir, jump); if (B.ground?.bouncy) { B.v.y = 17; B.ground = null; }
+    const res = B.step(dt, w, dir, jump, jump);
     if (res) this.onFail(ctx);
     this.avatar.root.position.set(B.p.x, B.p.y - HH, B.p.z);
     let dr = B.face - this.avatar.body.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.avatar.body.rotation.y += dr * 0.2;
@@ -106,7 +106,7 @@ export class Bot {
     if (!goal || (this.hiding && !this.found)) return { dir: { x: 0, z: 0 }, jump: false };
     const dx = goal.x - B.p.x, dz = goal.z - B.p.z, d = Math.hypot(dx, dz);
     let jump = false;
-    if (B.p.distanceTo(this.lastPos) < dt * 1.5 && d > 1) { this.stuck += dt; if (this.stuck > 0.5) jump = true; if (this.stuck > 3) { this.stuck = 0; B.teleport(new THREE.Vector3(goal.x, 0, goal.z)); } } else this.stuck = 0;
+    if (B.p.distanceTo(this.lastPos) < dt * 1.5 && d > 1) { this.stuck += dt; if (this.stuck > 0.5) jump = true; if (this.stuck > 3) { this.stuck = 0; B.teleport(new THREE.Vector3(goal.x, goal.y || 0, goal.z)); } } else this.stuck = 0;
     this.lastPos.copy(B.p);
     if (d < 0.6) {
       if (this.found) { if (!this.cheered) { this.cheered = true; this.avatar.emote('cheer'); } return { dir: { x: 0, z: 0 }, jump: false }; }
@@ -130,6 +130,8 @@ export class Bot {
     if (target) { tx = target.x + (target.w > 3 ? this.offset : this.offset * 0.4); tz = target.z; if (w.race) { tx = this.lane ?? 0; tz = target.z + target.d / 2 - 0.5; } }
     else if (w.finishPos) { tx = w.finishPos.x; tz = w.finishPos.z; }
     else return { dir: { x: 0, z: 0 }, jump: false };
+    // dentro da coluna de vento: ficar no centro até estar acima da plataforma seguinte
+    if (B.inFan && target && B.feet < target.top + 0.6) { const f = B.inFan, fx = f.x - B.p.x, fz = f.z - B.p.z, fd = Math.hypot(fx, fz); return { dir: fd > 0.3 ? { x: fx / fd * 0.6, z: fz / fd * 0.6 } : { x: 0, z: 0 }, jump: false }; }
     const dx = tx - B.p.x, dz = tz - B.p.z, d = Math.hypot(dx, dz) || 1;
     const dir = { x: dx / d, z: dz / d };
     let jump = false;

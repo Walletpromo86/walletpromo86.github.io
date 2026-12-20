@@ -1,6 +1,6 @@
 // Mundos da Blocolândia. Cada mundo devolve metadados usados pelo jogo e pelos jogadores simulados.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261218c';
+import { World, flat } from './engine.js?v=20261220a';
 
 export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 48, scale = 0.012 } = {}) {
   const c = document.createElement('canvas'); const g = c.getContext('2d'); g.font = `bold ${font}px sans-serif`;
@@ -15,9 +15,9 @@ const P = { grass: '#7cb342', stone: '#b0bec5', wood: '#a1887f', blue: '#42a5f5'
 
 export const WORLDS = {
   lobby: { name: 'Praça da Blocolândia', icon: '⛲', sky: '#9fd8ff', desc: 'O ponto de encontro de todos os jogadores.' },
-  obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 60, desc: '6 fases de saltos por cima da lava.' },
-  tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 60, desc: 'Sobe a torre em espiral até ao topo.' },
-  race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0, desc: 'Corre contra os outros jogadores.' },
+  obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 100, desc: '12 fases em 3 andares: trampolins, barras, tapetes, vento e plataformas que caem.' },
+  tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 90, desc: '4 patamares com barras giratórias e degraus que desaparecem, até à nuvem.' },
+  race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0, desc: 'Corre contra os outros jogadores, com pista de cima e trampolim.' },
   hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0, desc: 'Encontra toda a gente em 2 minutos.' },
   build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0, desc: 'Constrói o que quiseres com blocos.' },
   city: { name: 'Cidade Blocolândia', icon: '🏙️', sky: '#90caf9', reward: 0, desc: 'Uma cidade enorme para explorar, com 40 moedas escondidas.' },
@@ -36,10 +36,10 @@ export function buildLobby(scene, onPortal, onShop) {
   [[0, 51.5, 104, 1], [0, -51.5, 104, 1], [51.5, 0, 1, 104], [-51.5, 0, 1, 104]].forEach(([x, z, sx, sz]) => w.block(x, 0.6, z, sx, 1.2, sz, '#8d6e63'));
   // árvores e bancos
   for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, r = 44 + (i % 3) * 2; const x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 26 && Math.abs(x) < 46) continue; w.tree(x, z); }
-  [[-20, -20], [20, -20], [-30, 0], [30, 0], [-14, 12], [14, 12]].forEach(([x, z]) => w.tree(x, z));
+  [[-20, -20], [20, -20], [-30, 0], [-14, 12], [14, 12]].forEach(([x, z]) => w.tree(x, z));
   // parque infantil: escorrega, baloiços e trampolins
   w.block(-30, 1.5, -30, 3, 3, 3, '#ff7043'); w.block(-30, 0.6, -26.5, 3, 1.2, 4, '#ffca28'); w.block(-26, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.block(-22, 1.8, -32, 0.4, 3.6, 0.4, '#5d4037'); w.deco(-24, 3.6, -32, 4.4, 0.3, 0.4, '#5d4037');
-  [[30, -30], [34, -26], [26, -26]].forEach(([x, z], i) => { const t = w.block(x, 0.25, z, 3, 0.5, 3, ['#e91e63', '#29b6f6', '#66bb6a'][i]); t.bouncy = true; });
+  [[30, -30], [34, -26], [26, -26]].forEach(([x, z], i) => { w.bouncer(x, 0.25, z, 3, 3, 14, ['#e91e63', '#29b6f6', '#66bb6a'][i]); });
   // palco para dançar
   w.block(0, 0.4, -34, 14, 0.8, 8, '#7e57c2'); const st = textSprite('🎤 Palco'); st.position.set(0, 3, -38); w.group.add(st);
   [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach(([x, z]) => { w.block(x, 0.35, z, 2.4, 0.2, 0.8, '#8d6e63'); w.deco(x, 0.15, z, 0.2, 0.3, 0.6, '#5d4037'); });
@@ -62,6 +62,25 @@ export function buildLobby(scene, onPortal, onShop) {
   w.block(-16, 1.2, -4, 4, 2.4, 3, '#ffca28'); w.block(-16, 2.8, -4, 4.6, 0.4, 3.6, '#e53935');
   const sl = textSprite('🛒 Loja de roupas'); sl.position.set(-16, 3.8, -4); w.group.add(sl);
   w.deco(-16, 0.03, -1.4, 3, 0.04, 1.6, '#fff59d'); w.trigger(-16, 1, -1.6, 3, 2, 1.6, (who) => onShop(who));
+  // ☁️ Parque do Céu: 4 patamares por cima da praça
+  { const S = textSprite('☁️ Parque do Céu — sobe até às nuvens!', { bg: 'rgba(3,169,244,.8)' }); S.position.set(36, 4.2, 21); w.group.add(S); }
+  // Patamar 1 (altura 6): escada ou trampolim
+  w.plat(38, 5.5, 10, 10, 1, 10, '#ffcc80'); w.block(38, 3, 16.5, 4, 6, 3, '#a1887f'); w.ladder(38, 0, 18.15, 6.3, 'z');
+  w.bouncer(30.5, 0.25, 10, 3, 3, 19, '#ff4081'); w.spinner(38, 6.55, 10, 3.8, 1.2, '#ff7043'); w.coin(35, 7, 7); w.coin(41, 7, 13);
+  // Patamar 2 (altura 13): tapete rolante + elevador
+  w.conveyor(38, 5.5, 2, 3, 1, 6, 0, -1, 2.6); w.mover(38, 9.5, -4, 3, 1, 3, P.purple, 'y', 3.6, 0.8);
+  w.plat(38, 12.5, -11, 8, 1, 8, '#b39ddb'); w.coin(38, 14, -11, 10);
+  for (let k = 0; k < 3; k++) w.vanish(44.5, 12.5, -15 + k * 3.2, 2.2, 1, 2.2, '#4dd0e1', 3, k * 0.7); w.coin(44.5, 14, -8.6, 10);
+  // Patamar 3 (altura 21): coluna de vento
+  w.fan(30, 13, -11, 3, 3, 9.5); w.plat(24, 20.5, -11, 6, 1, 6, '#90caf9'); w.powerup(24, 22.4, -12.5); w.coin(22, 22, -9, 10);
+  // Patamar 4 (altura 30): Ilha das Nuvens, pelas plataformas que caem
+  [[24, 22.1, -6], [26.5, 23.7, -2.5], [29.5, 25.3, 0.5]].forEach(([x, y, z]) => w.crumble(x, y, z, 2.4, 1, 2.4)); w.bouncer(32.5, 26.05, 3.5, 2.6, 2.6, 17, '#ffca28');
+  w.island(38.5, 30, 6, 4.2, '#fafafa'); [[33, 30, 11], [44, 30, 1], [43, 30, 11]].forEach(([x, y, z]) => w.plat(x, y - 0.4, z, 3, 0.8, 3, '#ffffff'));
+  { const ch = w.block(38.5, 30.5, 6, 1.4, 1, 1, '#8d6e63'); w.deco(38.5, 31.05, 6, 1.5, 0.15, 1.1, '#ffca28'); w.trigger(38.5, 31, 6, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('lobby-sky', 30); }); }
+  w.powerup(43, 31.5, 11); w.coin(33, 31.2, 11, 10); w.coin(44, 31.2, 1, 10);
+  { const S = textSprite('🎁 Ilha das Nuvens', { bg: 'rgba(255,193,7,.85)', fg: '#3e2723' }); S.position.set(38.5, 34, 6); w.group.add(S); }
+  // atalho de vento do chão até lá acima
+  w.fan(47, 0.05, 6, 2.6, 2.6, 31.5); { const S = textSprite('🌬️ Elevador de vento'); S.position.set(47, 3.5, 9); w.group.add(S); }
   // zonas onde os outros jogadores passeiam
   w.wander = [[-44, -44, 44, 28]];
   w.spawn.set(0, 0, -12);
@@ -69,70 +88,96 @@ export function buildLobby(scene, onPortal, onShop) {
   return w;
 }
 
-/* ---------------- Obby da Lava ---------------- */
+/* ---------------- Obby da Lava (3 andares) ---------------- */
 export function buildObby(scene) {
   const w = new World(scene); w.id = 'obby'; w.killY = -12;
-  w.lava(0, -3, 70, 60, 0.6, 180);
   w.block(0, -0.5, 0, 10, 1, 10, P.grass); w.spawn.set(0, 0, -2);
   let z = 5;
   const seg = (fn) => { z = fn(z) ?? z; };
+  const sign = (t, y, zz) => { const s = textSprite(t, { bg: 'rgba(216,67,21,.8)' }); s.position.set(0, y, zz); w.group.add(s); };
+  sign('🔥 Andar 1', 3, 4);
   // Fase 1 — saltos simples
   seg((z) => { w.plat(0, -0.5, z + 3, 3, 1, 3, P.stone); w.coin(0, 1, z + 3); w.plat(0, -0.5, z + 8, 3, 1, 3, P.stone); w.plat(2, 0.5, z + 13, 3, 1, 3, P.wood); w.coin(2, 2, z + 13); w.plat(0, 1.5, z + 18, 4, 1, 4, P.green); w.checkpoint(0, 2, z + 18); return z + 20; });
   // Fase 2 — ponte estreita com lava
   seg((z) => { w.plat(0, 1.5, z + 4, 1.4, 1, 6, P.stone); w.lava(0, 2.25, z + 4, 1.4, 0.5, 0.5); w.plat(0, 1.5, z + 10, 1.2, 1, 6, P.stone); w.coin(0, 3, z + 10); w.plat(0, 1.5, z + 16, 4, 1, 4, P.green); w.checkpoint(0, 2, z + 16); return z + 18; });
-  // Fase 3 — escada em ziguezague
-  seg((z) => { w.plat(-3, 2.3, z + 3, 2.4, 1, 2.4, P.orange); w.plat(0, 3.1, z + 6.5, 2.4, 1, 2.4, P.orange); w.coin(0, 4.6, z + 6.5); w.plat(3, 3.9, z + 10, 2.4, 1, 2.4, P.orange); w.plat(0, 3.9, z + 15, 4, 1, 4, P.green); w.checkpoint(0, 4.4, z + 15); return z + 17; });
+  // Fase 3 — trampolins por cima da lava
+  seg((z) => { w.bouncer(0, 1.75, z + 3, 2.6, 2.6, 15); w.plat(0, 3.5, z + 8, 3, 1, 3, P.orange); w.coin(0, 5, z + 8); w.bouncer(0, 3.75, z + 12.5, 2.6, 2.6, 15, '#29b6f6'); w.plat(0, 3.9, z + 18, 4, 1, 4, P.green); w.checkpoint(0, 4.4, z + 18); return z + 20; });
   // Fase 4 — plataformas que se mexem
   seg((z) => { w.mover(0, 3.9, z + 4, 3, 1, 3, P.purple, 'x', 3, 1.2); w.coin(0, 5.4, z + 4); w.plat(0, 3.9, z + 9, 3, 1, 3, P.stone); w.mover(0, 3.9, z + 14, 3, 1, 3, P.pink, 'z', 1.8, 1.3); w.plat(0, 3.9, z + 20, 4, 1, 4, P.green); w.checkpoint(0, 4.4, z + 20); return z + 22; });
-  // Fase 5 — lava a varrer
-  seg((z) => { w.plat(0, 3.9, z + 5, 6, 1, 8, P.stone); w.lava(0, 4.7, z + 3, 1, 0.6, 1, { axis: 'x', amp: 2.4, speed: 2.2 }); w.lava(0, 4.7, z + 7, 1, 0.6, 1, { axis: 'x', amp: 2.4, speed: 2.2, phase: Math.PI }); w.coin(2, 5.4, z + 5); w.plat(0, 3.9, z + 12, 4, 1, 4, P.green); w.checkpoint(0, 4.4, z + 12); return z + 14; });
-  // Fase 6 — subida final
-  seg((z) => { w.mover(0, 4.4, z + 4, 2.6, 1, 2.6, P.purple, 'y', 1.4, 1.1); w.plat(0, 6, z + 8.5, 2.4, 1, 2.4, P.yellow); w.coin(0, 7.5, z + 8.5); w.plat(-3, 7, z + 12, 2.4, 1, 2.4, P.yellow); w.plat(0, 8, z + 15.5, 2.4, 1, 2.4, P.yellow); w.plat(0, 8, z + 21, 7, 1, 7, P.green); w.finish(0, 8.5, z + 22); return z + 25; });
+  // Fase 5 — lava a varrer + barra giratória
+  seg((z) => { w.plat(0, 3.9, z + 5, 6, 1, 8, P.stone); w.lava(0, 4.7, z + 3, 1, 0.6, 1, { axis: 'x', amp: 2.4, speed: 2.2 }); w.spinner(0, 4.95, z + 7, 2.7, 1.3); w.coin(2, 5.4, z + 5); w.plat(0, 3.9, z + 12, 4, 1, 4, P.green); w.checkpoint(0, 4.4, z + 12); return z + 14; });
+  // Fase 6 — elevador para o Andar 2
+  seg((z) => { w.mover(0, 8.2, z + 3.5, 3, 1, 3, P.purple, 'y', 3.8, 0.9); sign('🔥 Andar 2', 15, z + 8); w.plat(0, 11.5, z + 8.5, 5, 1, 5, P.green); w.coin(0, 13.5, z + 8.5, 10); w.checkpoint(0, 12, z + 8.5); return z + 11; });
+  // Fase 7 — duas barras giratórias
+  seg((z) => { w.plat(0, 11.5, z + 6, 8, 1, 11, P.stone); w.spinner(0, 12.55, z + 3.5, 3.6, 1.5, '#ff7043'); w.spinner(0, 12.55, z + 8.5, 3.6, -1.7, '#ab47bc'); w.coin(-3, 13, z + 6); w.coin(3, 13, z + 6); w.plat(0, 11.5, z + 14.5, 4, 1, 4, P.green); w.checkpoint(0, 12, z + 14.5); return z + 16.5; });
+  // Fase 8 — tapete rolante ao contrário
+  seg((z) => { w.conveyor(0, 11.5, z + 6, 2.6, 1, 10, 0, -1, 3.2); w.lava(0, 12.25, z + 7, 2.6, 0.5, 0.5); w.coin(0, 13, z + 4); w.conveyor(0, 11.5, z + 14, 2.6, 1, 4, 1, 0, 2.5); w.plat(0, 11.5, z + 19, 4, 1, 4, P.green); w.checkpoint(0, 12, z + 19); return z + 21; });
+  // Fase 9 — plataformas que desaparecem
+  seg((z) => { for (let k = 0; k < 5; k++) w.vanish((k % 2 ? 1.4 : -1.4), 11.5, z + 3 + k * 3.4, 2.4, 1, 2.4, '#4dd0e1', 3.2, k * 0.6); w.coin(0, 13.5, z + 9.8); w.plat(0, 11.5, z + 21, 4, 1, 4, P.green); w.checkpoint(0, 12, z + 21); return z + 23; });
+  // Fase 10 — vento até ao Andar 3
+  seg((z) => { w.fan(0, 12, z + 3, 2.8, 2.8, 12.5); sign('🔥 Andar 3', 28, z + 9); w.plat(0, 24.5, z + 7.6, 4, 1, 4, P.green); w.coin(0, 26.5, z + 7.6, 10); w.checkpoint(0, 25, z + 7.6); return z + 9.6; });
+  // Fase 11 — plataformas que caem
+  seg((z) => { for (let k = 0; k < 5; k++) w.crumble((k % 2 ? 1 : -1) * 1.2, 24.5, z + 3 + k * 3.2, 2.4, 1, 2.4); w.coin(0, 26.5, z + 9.4); w.plat(0, 24.5, z + 20, 4, 1, 4, P.green); w.checkpoint(0, 25, z + 20); return z + 22; });
+  // Fase 12 — trampolim, escada e meta nas nuvens
+  seg((z) => { w.bouncer(0, 24.75, z + 3, 2.6, 2.6, 16, '#ffca28'); w.plat(0, 28.5, z + 8, 3, 1, 3, P.yellow); w.spinner(0, 29.55, z + 8, 1.6, 2.2, '#e53935'); w.block(0, 31.5, z + 12.5, 4, 5, 3, P.wood); w.ladder(0, 29, z + 10.85, 5.3, 'z'); w.plat(0, 33.5, z + 17, 8, 1, 8, '#fafafa'); w.finish(0, 34, z + 18); w.powerup(2.5, 35.5, z + 15); return z + 22; });
+  w.lava(0, -3, z / 2, 70, 0.6, z + 50);
   w.stages = w.checkpoints.length + 1;
   return w;
 }
 
-/* ---------------- Torre Arco-Íris ---------------- */
+/* ---------------- Torre Arco-Íris (3 patamares) ---------------- */
 export function buildTower(scene) {
   const w = new World(scene); w.id = 'tower'; w.killY = -10;
-  w.block(0, -0.5, 0, 22, 1, 22, P.grass); w.block(0, 14, 0, 3, 30, 3, '#eceff1');
-  w.spawn.set(0, 0, -8);
+  w.block(0, -0.5, 0, 26, 1, 26, P.grass);
+  w.spawn.set(0, 0, -9);
   const rainbow = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#5c6bc0', '#ab47bc'];
-  const R = 6, steps = 30; let y = 0.5;
+  const R = 6, steps = 44; let y = 0.5, last;
   for (let i = 0; i < steps; i++) {
     const a = -Math.PI / 2 + i * 0.55, x = Math.cos(a) * R, z = Math.sin(a) * R;
     if (i % 9 === 4) w.mover(x, y, z, 2.2, 1, 2.2, rainbow[i % 7], 'y', 0.6, 1.2, i);
+    else if (i > 12 && i % 7 === 3) w.vanish(x, y, z, 2.2, 1, 2.2, '#4dd0e1', 3.4, i * 0.4);
+    else if (i > 20 && i % 8 === 6) w.crumble(x, y, z, 2.2, 1, 2.2);
     else w.plat(x, y, z, 2.2, 1, 2.2, rainbow[i % 7]);
     if (i % 3 === 1) w.coin(x, y + 1.6, z);
-    if (i % 10 === 9) w.checkpoint(x, y + 0.5, z);
+    if (i % 11 === 10) { w.checkpoint(x, y + 0.5, z); const s = textSprite(`🌈 Patamar ${Math.round(i / 11) + 1}`); s.position.set(x, y + 3.2, z); w.group.add(s); }
+    last = { x, y, z, a };
     y += 0.95;
   }
-  const a = -Math.PI / 2 + steps * 0.55;
-  w.plat(Math.cos(a) * 3.5, y, Math.sin(a) * 3.5, 7, 1, 7, '#fafafa'); w.finish(Math.cos(a) * 3.5, y + 0.5, Math.sin(a) * 3.5);
+  // barras giratórias presas à coluna, por cima dos degraus (é preciso saltar)
+  [9, 23, 35].forEach((k, n) => w.spinner(0, 0.5 + k * 0.95 + 1.05, 0, 7.4, n % 2 ? -0.8 : 0.75, ['#ff7043', '#ab47bc', '#26a69a'][n]));
+  w.block(0, (y + 2) / 2 - 0.5, 0, 3, y + 2, 3, '#eceff1');
+  // topo: vento até à nuvem da meta
+  const a = last.a + 0.55, fx = Math.cos(a) * 7.6, fz = Math.sin(a) * 7.6;
+  w.plat(Math.cos(a) * 6, y - 0.5, Math.sin(a) * 6, 3.4, 1, 3.4, '#fafafa'); w.fan(fx, y + 0.05, fz, 2.4, 2.4, 9.5);
+  w.island(0, y + 9, 0, 3.4, '#fafafa'); w.finish(0, y + 9, 0); w.coin(0, y + 10.5, 2, 15); w.powerup(-2, y + 10.5, -1.5);
   w.stages = w.checkpoints.length + 1;
   return w;
 }
 
-/* ---------------- Grande Corrida ---------------- */
+/* ---------------- Grande Corrida (com pista de cima) ---------------- */
 export function buildRace(scene) {
   const w = new World(scene); w.id = 'race'; w.killY = -10; w.race = true;
-  w.lava(0, -3, 60, 40, 0.6, 140);
   w.block(0, -0.5, -2, 14, 1, 8, P.grass); w.spawn.set(0, 0, -2);
   w.deco(0, 0.02, 1.2, 14, 0.04, 0.3, '#fafafa');
-  // barreira de partida (desaparece no início)
   w.gate = w.block(0, 1, 2, 14, 2, 0.3, '#e53935');
-  let z = 2;
-  const track = (len, color) => { const s = w.plat(0, -0.5, z + len / 2, 12, 1, len, color); z += len; return s; };
+  let z = 2, top = 0;
+  const track = (len, color, t = top) => { const s = w.plat(0, t - 0.5, z + len / 2, 12, 1, len, color); z += len; top = t; return s; };
   track(14, P.stone); w.coin(-3, 1, 8); w.coin(3, 1, 12);
-  z += 3; track(8, P.orange); // salto
-  z += 3.2; track(10, P.wood); w.lava(-3, 0.4, z - 5, 6, 0.8, 1); w.lava(3, 0.4, z - 2, 6, 0.8, 1);
-  w.checkpoint(0, 0, z - 0.5);
-  track(14, P.blue); w.lava(0, 0.4, z - 7, 2, 0.8, 2, { axis: 'x', amp: 4.5, speed: 1.6 }); w.coin(0, 1, z - 3);
+  // escadaria até à pista de cima
+  for (let k = 1; k <= 4; k++) track(2.2, k % 2 ? P.orange : P.yellow, k * 1.1);
+  w.conveyor(0, top - 0.5, z + 7, 12, 1, 14, 0, 1, 4); z += 14; w.coin(0, top + 1, z - 7, 10); // tapete que dá velocidade
+  z += 3; track(6, P.wood);
+  w.bouncer(0, top - 0.25, z + 1.5, 12, 3, 15); z += 3; w.lava(0, top - 2, z + 2.5, 12, 0.6, 5); z += 5; track(8, P.wood);
+  w.checkpoint(0, top, z - 1);
+  // descida e barra giratória
+  for (let k = 3; k >= 0; k--) track(2.2, P.stone, k * 1.1);
+  track(14, P.blue); w.spinner(0, top + 1.05, z - 7, 5.6, 1.1, '#ff7043'); w.coin(0, 1, z - 3);
   z += 2.6; track(6, P.yellow);
   z += 2.6; track(6, P.yellow);
   z += 2.6; track(16, P.pink); w.checkpoint(0, 0, z - 13);
   w.lava(-3, 0.4, z - 8, 6, 0.8, 1, { axis: 'x', amp: 3, speed: 2 }); w.lava(3, 0.4, z - 4, 6, 0.8, 1, { axis: 'x', amp: 3, speed: 2, phase: Math.PI });
   track(8, P.green); w.finish(0, 0, z - 4);
+  w.lava(0, -3, z / 2, 40, 0.6, z + 40);
   w.stages = 1;
   return w;
 }
@@ -161,6 +206,16 @@ export function buildHide(scene) {
   [[-24, 12], [24, -4], [4, -24], [-2, 15], [12, 25]].forEach(([x, z]) => { w.tree(x, z); spots.push(new THREE.Vector3(x + 0.9, 0, z + 0.9)); });
   // escorrega no meio
   w.block(0, 1, 0, 2, 2, 2, '#ff7043'); w.block(0, 0.5, 2.2, 2, 1, 2.4, '#ffca28');
+  // telhados com escada (esconderijos lá em cima)
+  [[-16, 12], [16, 12], [-14, -6], [15, -8]].forEach(([x, z]) => { w.block(x + 3.0, 1.7, z, 0.4, 3.4, 1.6, '#8d6e63'); w.ladder(x + 3.35, 0, z, 3.7, 'x'); spots.push(new THREE.Vector3(x - 1.2, 3.4, z - 1.2)); });
+  // casa da árvore
+  w.block(-20, 2.5, -12, 1, 5, 1, '#6d4c41'); w.plat(-20, 4.75, -12, 5, 0.5, 5, '#a1887f');
+  [[-20, -14.4, 5, 0.2], [-22.4, -12, 0.2, 5], [-17.6, -12, 0.2, 5]].forEach(([x, z, sx, sz]) => w.block(x, 5.5, z, sx, 1, sz, '#8d6e63'));
+  w.deco(-20, 7.2, -12, 6, 0.4, 6, '#2e7d32'); w.deco(-20, 7.7, -12, 4, 0.6, 4, '#43a047');
+  w.block(-20, 2.5, -9.15, 1.2, 5, 0.6, '#6d4c41'); w.ladder(-20, 0, -8.7, 5.3, 'z');
+  spots.push(new THREE.Vector3(-21, 5, -13), new THREE.Vector3(-19, 5, -13.2));
+  // torre de vigia com trampolim
+  w.block(10, 3, 20, 3, 6, 3, '#90a4ae'); w.bouncer(10, 0.25, 16.6, 2.6, 2.6, 19, '#ffca28'); spots.push(new THREE.Vector3(10.6, 6, 20.6));
   w.spots = spots;
   return w;
 }
@@ -227,8 +282,19 @@ export function buildCity(scene) {
   }
   w.onUpdate = (dt, t) => cars.forEach((c) => { const pos = ((t * c.speed + c.off) % S) - S / 2; if (c.axis === 'z') { c.g.position.set(c.road + c.lane, 0, pos); c.g.rotation.y = 0; } else { c.g.position.set(pos, 0, c.road + c.lane); c.g.rotation.y = Math.PI / 2; } });
   for (let k = n; k < 40; k++) w.coin(-75 + (k * 37) % 150, 1, -75 + (k * 53) % 150);
+  // ☁️ céu da cidade: ventoinhas nos parques levam a caminhos de nuvens até à ilha central
+  w.island(0, 36, 0, 6, '#c5e1a5'); w.tree(-3, -3, 36); w.tree(4, 2, 36);
+  { const ch = w.block(0, 36.5, 0, 1.4, 1, 1, '#8d6e63'); w.deco(0, 37.05, 0, 1.5, 0.15, 1.1, '#ffca28'); w.trigger(0, 37, 0, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('city-sky', 40); }); }
+  { const S = textSprite('🎁 Ilha do Céu', { bg: 'rgba(255,193,7,.85)', fg: '#3e2723' }); S.position.set(0, 40, 0); w.group.add(S); }
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], i) => {
+    w.fan(sx * 14, 0.15, sz * 14, 2.8, 2.8, 35.5);
+    [10.8, 7.4].forEach((r, k) => { const x = sx * r, z = sz * r;
+      if (i === 1 && k === 1) w.crumble(x, 35.6, z, 3, 0.8, 3); else if (i === 2 && k === 1) w.vanish(x, 35.6, z, 3, 0.8, 3, '#e1f5fe', 3.4, 0); else w.plat(x, 35.6, z, 3, 0.8, 3, '#ffffff'); w.coin(x, 37, z, 5); });
+    w.powerup(sx * 4, 37.6, sz * 4);
+  });
+  { const S = textSprite('🌬️ Vento para o céu', { bg: 'rgba(3,169,244,.8)' }); S.position.set(-14, 4, -10.8); w.group.add(S); }
   w.totalCoins = w.coins.length;
-  w.spawn.set(-20, 0.1, -7);
+  w.spawn.set(-20, 0.1, -7); w.totalCoins = w.coins.length;
   w.wander = [[-75, -75, 75, 75]];
   return w;
 }
@@ -239,7 +305,7 @@ export function buildGiant(scene) {
   let x = 0, y = 0, z = 0; const rnd = (() => { let s = 12345; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   w.block(0, -0.5, 0, 10, 1, 10, P.grass); w.spawn.set(0, 0, -2); z = 5;
   const cols = [P.red, P.orange, P.yellow, P.green, P.blue, P.purple, P.pink, P.teal];
-  const types = ['gaps', 'narrow', 'zig', 'mover', 'sweep', 'stairs', 'ymove', 'tiny'];
+  const types = ['gaps', 'narrow', 'zig', 'mover', 'sweep', 'stairs', 'ymove', 'tiny', 'spin', 'vanish', 'belt', 'bounce', 'fan', 'crumble', 'ladder', 'spin', 'fan', 'bounce'];
   for (let st = 0; st < 20; st++) {
     const col = cols[st % cols.length], t = types[st < 3 ? st : Math.floor(rnd() * types.length)];
     const top = y; // topo atual
@@ -252,6 +318,13 @@ export function buildGiant(scene) {
       case 'stairs': for (let k = 0; k < 5; k++) { z += 1.2; y += 0.9; w.plat(x, y - 0.5, z + 1, 2, 1, 2, col); z += 2; } break;
       case 'ymove': z += 2; w.mover(x, top + 0.3, z + 1.4, 2.6, 1, 2.6, col, 'y', 1.2, 1.1); z += 2.8; z += 2.2; y += 1.6; w.plat(x, y - 0.5, z + 1.4, 2.8, 1, 2.8, col); z += 2.8; break;
       case 'tiny': for (let k = 0; k < 5; k++) { z += 2.4; w.plat(x + (rnd() - 0.5) * 2, top - 0.5, z + 0.7, 1.4, 1, 1.4, col); z += 1.4; } x = 0; break;
+      case 'spin': z += 1; w.plat(0, top - 0.5, z + 5, 7, 1, 10, P.stone); w.spinner(0, top + 0.55, z + 2.6, 3.2, 1.5 + st * 0.03, col); w.spinner(0, top + 0.55, z + 7.4, 3.2, -(1.6 + st * 0.03), '#212121'); z += 10; break;
+      case 'vanish': for (let k = 0; k < 4; k++) { z += 2.3; w.vanish((k % 2 ? 1 : -1) * 1.2, top - 0.5, z + 1.2, 2.4, 1, 2.4, '#4dd0e1', 3, k * 0.75); z += 2.4; } break;
+      case 'belt': z += 1; w.conveyor(0, top - 0.5, z + 5, 2.4, 1, 10, 0, -1, 3 + st * 0.05); w.lava(0, top + 0.25, z + 6, 2.4, 0.5, 0.5); z += 10; break;
+      case 'bounce': z += 1.5; w.bouncer(0, top - 0.25, z + 1.3, 2.6, 2.6, 15.5, col); z += 2.6; z += 2; y += 3.5; w.plat(0, y - 0.5, z + 1.5, 3, 1, 3, col); z += 3; break;
+      case 'fan': z += 1.5; w.fan(0, top + 0.25, z + 1.4, 2.6, 2.6, 9); z += 2.8; z += 1.2; y += 7.5; w.plat(0, y - 0.5, z + 1.6, 3.2, 1, 3.2, col); z += 3.2; break;
+      case 'crumble': for (let k = 0; k < 5; k++) { z += 2.2; w.crumble((k % 2 ? 1 : -1), top - 0.5, z + 1.1, 2.2, 1, 2.2); z += 2.2; } break;
+      case 'ladder': z += 1; w.plat(0, top - 0.5, z + 1, 3, 1, 2, P.stone); z += 2; w.block(0, top + 2, z + 1.5, 3, 5, 3, P.wood); w.ladder(0, top, z - 0.15, 5.2, 'z'); y += 4.5; w.plat(0, y - 0.5, z + 1.5, 3, 1, 3, col); z += 3; break;
     }
     z += 2; w.plat(0, y - 0.5, z + 2, 4, 1, 4, P.green); if (st % 2 === 0) w.coin(0, y + 1.2, z + 2, 10);
     if (st < 19) w.checkpoint(0, y, z + 2); z += 4;

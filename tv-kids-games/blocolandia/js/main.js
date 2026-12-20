@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220b';
-import { Body, HH } from './engine.js?v=20261220b';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, BUILD_COLORS } from './worlds.js?v=20261220b';
-import { Bot, NAMES } from './bots.js?v=20261220b';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220b';
-import { buildPetModel, buildPetHat } from './extras.js?v=20261220b';
-import { Net, newCode } from './net.js?v=20261220b';
-import { inkAll, disposeOwn } from './toon.js?v=20261220b';
+import { Avatar } from './avatar.js?v=20261220d';
+import { Body, HH } from './engine.js?v=20261220d';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, buildFloors, BUILD_COLORS } from './worlds.js?v=20261220d';
+import { GEAR, gearItem, buildGearModel } from './gear.js?v=20261220d';
+import { Bot, NAMES } from './bots.js?v=20261220d';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220d';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261220d';
+import { Net, newCode } from './net.js?v=20261220d';
+import { inkAll, disposeOwn } from './toon.js?v=20261220d';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -75,7 +76,7 @@ const sysMsg = (t) => addChat('', t, 'sys');
 let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 
 /* ================= jogadores simulados ================= */
-const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 5, build: 4, city: 10, giant: 6 };
+const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 5, build: 4, city: 10, giant: 6, floors: 6 };
 const botCount = (id) => (save.noBots && id !== 'hide' ? 0 : BOT_COUNT[id]);
 function freeName() {
   const used = new Set(bots.map((b) => b.name));
@@ -117,7 +118,7 @@ function loadWorld(id, fromPortal) {
   setTimeout(() => { $('loadSub').textContent = `Servidor #${serverId} · ${BOT_COUNT[id] + 1}/${BOT_COUNT[id] + 4} jogadores`; }, 600);
   setTimeout(() => {
     clearWorld();
-    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild, city: buildCity, giant: buildGiant })[id](scene);
+    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild, city: buildCity, giant: buildGiant, floors: buildFloors })[id](scene);
     scene.background = new THREE.Color(WORLDS[id].sky); scene.fog = new THREE.Fog(WORLDS[id].sky, 70, 200);
     const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 28);
     me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
@@ -125,7 +126,7 @@ function loadWorld(id, fromPortal) {
     for (let i = 0; i < botCount(id); i++) spawnBot(world.race ? {} : { at: id === 'lobby' ? undefined : world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, Math.random() * 2)) });
     if (!world.race && !world.hide && !world.build && !world.explore && id !== 'lobby') bots.forEach((b, i) => { b.body.teleport(world.spawn.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 0))); b.pause = i * 1.5 + Math.random() * 2; if (i % 2) { // alguns já vão a meio
         const k = Math.min(world.checkpoints.length - 1, 0 | Math.random() * world.checkpoints.length); const c = world.checkpoints[k];
-        if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
+        if (c && Math.random() < 0.6) { b.cp = c; b.cpPos = new THREE.Vector3(c.x, c.y, c.z); b.cpWp = Math.max(0, world.waypoints.findIndex((s) => Math.abs(s.x - c.x) < s.w / 2 && Math.abs(s.z - c.z) < s.d / 2 && Math.abs(s.top - c.y) < 1.2) + 1); b.wp = b.cpWp; b.body.teleport(b.cpPos); } } });
     mode = 'play'; lobbyAge = 0; worldStart = performance.now();
     $('where').textContent = WORLDS[id].icon + ' ' + (id === 'lobby' ? 'Praça' : WORLDS[id].name);
     $('bHome').classList.toggle('hidden', id === 'lobby'); $('bShop').classList.toggle('hidden', id !== 'lobby');
@@ -134,7 +135,7 @@ function loadWorld(id, fromPortal) {
     if (world.race) startRace(); else if (world.hide) startHide(); else scheduleJoin();
     if (world.build) startBuild();
     if (id === 'lobby') setTimeout(dailyPrize, 3500);
-    netWorldChanged();
+    netWorldChanged(); spawnGear(); applyHeld();
     if (world.explore) toast(`🏙️ Explora a cidade! Há ${world.totalCoins} moedas escondidas — algumas nos telhados.`, 3500);
     else if (id !== 'lobby' && !world.race && !world.hide && !world.build) toast(`${WORLDS[id].name} — chega à bandeira! 🏁`, 2200);
     if (id === 'lobby') setTimeout(() => { const b = bots[0]; if (b) b.say(`olá ${save.name}! 👋`, ctx); }, 2500);
@@ -281,8 +282,8 @@ function playerStep(dt) {
   if (window.__bl?.forceDir) dir = window.__bl.forceDir;
   const res = B.step(dt, world, dir, jumpPressed && mode === 'play', jumpHeld && mode === 'play'); if (B.jumped || B.bounced) sfx.jump();
   if (B.knocked && !me.knockT) { me.knockT = 0.6; tone(180, 0.12, 'sawtooth', 0.06); } if (me.knockT) me.knockT = Math.max(0, me.knockT - dt);
-  for (const pu of world.powerups) if (pu.off <= 0 && Math.hypot(B.p.x - pu.x, B.p.y - pu.y, B.p.z - pu.z) < 1.5) { pu.off = 20; pu.g.visible = false; B.fly = 12; sfx.buy(); toast('🪽 Podes voar 12 segundos! Segura o botão de saltar', 2600); }
-  { const fl = $('flyT'); if (B.fly > 0) { fl.classList.remove('hidden'); fl.textContent = `🪽 ${Math.ceil(B.fly)}s`; } else fl.classList.add('hidden'); }
+  for (const pu of world.powerups) if (pu.off <= 0 && Math.hypot(B.p.x - pu.x, B.p.y - pu.y, B.p.z - pu.z) < 1.5) { pu.off = 20; pu.g.visible = false; B.fly = Math.max(B.fly, 12); sfx.buy(); toast('🪽 Podes voar 12 segundos! Segura o botão de saltar', 2600); }
+  { const fl = $('flyT'); if (B.fly > 0) { fl.classList.remove('hidden'); fl.textContent = B.fly > 1e6 ? '🪽 voar' : `🪽 ${Math.ceil(B.fly)}s`; } else fl.classList.add('hidden'); }
   if (B.inFan && !me.fanHint) { me.fanHint = true; toast('🌬️ O vento leva-te para cima!', 1800); }
   if (B.climbing && !me.climbHint) { me.climbHint = true; toast('🪜 Anda para a escada para subir', 1800); }
   jumpPressed = false;
@@ -337,6 +338,7 @@ function loop(now) {
     for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
   }
   try { netTick(dt); } catch (e) { console.warn(e); }
+  gearTick(dt, now);
   { const vis = mode !== 'shop'; for (const b of bots) if (b.avatar.root.visible !== vis) { b.avatar.root.visible = vis; if (b.avatar.pet) b.avatar.pet.visible = vis; } }
   inkT -= dt; if (inkT <= 0) { inkT = 0.4; for (const b of bots) b.avatar.setInk(b.avatar.root.position.distanceTo(camera.position) < 16); }
   // personagem
@@ -352,7 +354,10 @@ function loop(now) {
     camera.position.lerp(front, 0.12); camera.lookAt(B.p.x, B.p.y + (mode === 'shop' ? -1.9 : 0.35), B.p.z);
   } else {
     const cx = B.p.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist, cz = B.p.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist, cy = B.p.y + 1 + Math.sin(camPitch) * camDist;
-    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.15); camera.lookAt(B.p.x, B.p.y + 0.8, B.p.z);
+    const hx = B.p.x, hy = B.p.y + 0.8, hz = B.p.z; const t = world ? camHit(hx, hy, hz, cx, cy, cz) : 1;
+    const want = new THREE.Vector3(hx + (cx - hx) * t, hy + (cy - hy) * t, hz + (cz - hz) * t);
+    if (t < 0.999) camera.position.copy(want); else camera.position.lerp(want, 0.15); camera.lookAt(hx, hy, hz);
+    if (zoomOn) { camera.fov += (22 - camera.fov) * 0.15; camera.updateProjectionMatrix(); } else if (camera.fov !== 60) { camera.fov += (60 - camera.fov) * 0.2; if (Math.abs(camera.fov - 60) < 0.2) camera.fov = 60; camera.updateProjectionMatrix(); }
   }
   if (world?.portals) world.portals.forEach((p, i) => { p.glow.material.opacity = 0.45 + Math.sin(now / 300 + i) * 0.15; });
   renderer.render(scene, camera); requestAnimationFrame(loop);
@@ -361,7 +366,7 @@ function loop(now) {
 /* ================= interface ================= */
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 function updCoins() { $('coins').textContent = `🪙 ${save.coins}`; $('shopCoins').textContent = `🪙 ${save.coins}`; $('titleCoins').textContent = `🪙 ${save.coins} moedas`; }
-function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP', 'worldsP', 'familyP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
+function closePanels() { ['shop', 'chatP', 'emoteP', 'playersP', 'worldsP', 'familyP', 'bagP'].forEach((p) => show(p, false)); if (mode === 'shop') { mode = world ? 'play' : 'title'; if (world) show('hud', true); } }
 document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { closePanels(); sfx.pop(); });
 function modal(html, after) { $('modalCard').innerHTML = html; show('modal', true); after?.(); }
 function closeModal() { show('modal', false); }
@@ -406,8 +411,10 @@ const POWERS = { 'back-jet': '🚀 salto duplo', ...Object.fromEntries(['back-an
 /** Itens das costas dão poderes: asas e capa planam, mochila foguete dá salto duplo. */
 function setAbilities() {
   const bk = save.avatar.back || '';
+  me.body.speedMul = 1; me.body.jumpMul = 1; me.body.gravMul = 1; me.body.glideV = 2.6;
   me.body.glide = ['back-angel', 'back-fairy', 'back-dragon', 'back-butterfly', 'back-bat', 'back-bee', 'back-phoenix', 'back-cape', 'back-balloon'].includes(bk);
   me.body.airJumps = bk === 'back-jet' ? 1 : 0;
+  if (typeof heldPassive === 'function') heldPassive();
 }
 
 /* ---- chat ---- */
@@ -546,7 +553,7 @@ const storeNet = () => { try { localStorage.setItem(NET_KEY, JSON.stringify(netS
 const remotes = new Map(); // id -> { name, cfg, world, avatar, target, rot, sp, g, vy }
 let netStatus = 'off', netSendT = 0, netHelloT = 0;
 function remotesHere() { return [...remotes.values()].filter((r) => r.world && r.world === world?.id); }
-const helloMsg = () => ({ t: 'hi', name: save.name, cfg: save.avatar, w: world?.id || null });
+const helloMsg = () => ({ t: 'hi', name: save.name, cfg: save.avatar, w: world?.id || null, h: save.held || null });
 const net = new Net({
   status: (st, info) => { netStatus = st;
     if (st === 'host') { netSave.role = 'host'; netSave.code = info; storeNet(); }
@@ -562,10 +569,12 @@ function onNet(from, d) {
   if (d.t === 'bye') return dropRemote(d.from);
   let r = remotes.get(from);
   if (!r) { if (d.t !== 'hi' && d.t !== 'st') return; r = { name: d.name || '…', cfg: d.cfg || null, world: null, avatar: null, target: new THREE.Vector3(), rot: 0, sp: 0, g: true, vy: 0 }; remotes.set(from, r); if (d.t === 'hi') { sysMsg(`🟠 ${r.name} entrou na sala — estão a jogar juntos!`); toast(`👨‍👧 ${r.name} está a jogar contigo!`, 2600); } net.send(helloMsg()); }
-  if (d.t === 'hi') { const changed = JSON.stringify(d.cfg) !== JSON.stringify(r.cfg) || d.name !== r.name; r.name = d.name; r.cfg = d.cfg; if (d.w) setRemoteWorld(r, d.w); if (changed && r.avatar) { r.avatar.dispose(); r.avatar = null; ensureRemoteAvatar(r); } }
+  if (d.t === 'hi') { const changed = JSON.stringify(d.cfg) !== JSON.stringify(r.cfg) || d.name !== r.name; r.name = d.name; r.cfg = d.cfg; r.held = d.h; if (r.avatar) r.avatar.setHeld(r.held); if (d.w) setRemoteWorld(r, d.w); if (changed && r.avatar) { r.avatar.dispose(); r.avatar = null; ensureRemoteAvatar(r); } }
   else if (d.t === 'st') { if (d.w !== r.world) setRemoteWorld(r, d.w); r.target.set(d.p[0], d.p[1], d.p[2]); r.rot = d.r; r.sp = d.s; r.g = d.g; r.vy = d.v; if (!r.seen) { r.seen = true; r.cur = r.target.clone(); } }
   else if (d.t === 'say') { addChat('🟠 ' + r.name, d.text); r.avatar?.say(d.text); }
   else if (d.t === 'emote') r.avatar?.emote(d.k);
+  else if (d.t === 'use') { r.avatar?.useAnim(); if (r.avatar && r.world === world?.id) gearFx(d.k, r.avatar, false); }
+  else if (d.t === 'hit' && d.to === net.peer?.id) hitMe(d.k, r.name);
   else if (d.t === 'blk' && world?.build && r.world === 'build') { if (d.op) world.place(d.x, d.y, d.z, d.c, true); else { const s = world.placed.get(`${d.x},${d.y},${d.z}`); if (s) world.remove(s); } saveBuild(); }
   else if (d.t === 'come' && d.w && d.w !== world?.id) { toast(`${r.name} chama-te para ${WORLDS[d.w]?.name || ''}!`, 2600); updFollow(); }
 }
@@ -577,7 +586,7 @@ function setRemoteWorld(r, w) {
 }
 function ensureRemoteAvatar(r) {
   if (r.avatar || !r.cfg || r.world !== world?.id) return;
-  r.avatar = new Avatar(migrateAvatar(r.cfg), r.name); r.avatar.setName('🟠 ' + r.name, 'rgba(239,108,0,.8)'); scene.add(r.avatar.root); r.avatar.buildPet(scene);
+  r.avatar = new Avatar(migrateAvatar(r.cfg), r.name); r.avatar.setName('🟠 ' + r.name, 'rgba(239,108,0,.8)'); scene.add(r.avatar.root); r.avatar.buildPet(scene); if (r.held) r.avatar.setHeld(r.held);
   if (r.cur) r.avatar.root.position.copy(r.cur);
 }
 function netWorldChanged() {
@@ -643,3 +652,150 @@ function drawFamily() {
 if (netSave.role === 'guest' && netSave.code) setTimeout(() => net.join(netSave.code), 2500);
 else if (netSave.role === 'host' && netSave.code && netSave.auto) setTimeout(() => net.host(netSave.code), 2500);
 window.__net = net; window.__remotes = remotes;
+
+/* ================= câmara: não atravessar paredes nem tetos ================= */
+window.__camHit = (...a) => camHit(...a);
+function camHit(ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az; let best = 1;
+  for (const s of world.solids) {
+    if (s.off || !s.m.visible && s.w < 1) continue;
+    const m = 0.25, lo = [s.x - s.w / 2 - m, s.y - s.h / 2 - m, s.z - s.d / 2 - m], hi = [s.x + s.w / 2 + m, s.y + s.h / 2 + m, s.z + s.d / 2 + m];
+    const o = [ax, ay, az], d = [dx, dy, dz]; let t0 = 0, t1 = best, ok = true;
+    for (let i = 0; i < 3 && ok; i++) {
+      if (Math.abs(d[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) ok = false; continue; }
+      let a = (lo[i] - o[i]) / d[i], b = (hi[i] - o[i]) / d[i]; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) ok = false;
+    }
+    if (ok && t0 > 0.04 && t0 < best) best = t0;
+  }
+  return best >= 1 ? 1 : Math.max(0.12, best * 0.94);
+}
+
+/* ================= mochila: objetos escondidos ================= */
+let gearGroup = null, zoomOn = false, useCd = 0;
+const fx = []; // projéteis e partículas
+save.gear = save.gear || []; save.held = save.held && save.gear.includes(save.held) ? save.held : null;
+function spawnGear() {
+  if (gearGroup) { scene.remove(gearGroup); disposeOwn(gearGroup); } gearGroup = new THREE.Group(); scene.add(gearGroup);
+  for (const sp of world.gearSpots || []) {
+    if (save.gear.includes(sp.id)) continue;
+    const g = new THREE.Group(); g.position.set(sp.x, sp.y, sp.z); const m = buildGearModel(sp.id); m.scale.setScalar(gearItem(sp.id)?.mount === 'feet' ? 0.8 : 1.5); m.position.y = -0.4; g.add(m);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: '#fff59d', transparent: true, opacity: 0.8 })); halo.rotation.x = Math.PI / 2; halo.position.y = -0.7; g.add(halo);
+    const sp2 = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), new THREE.MeshBasicMaterial({ color: '#fffde7', transparent: true, opacity: 0.18, depthWrite: false })); g.add(sp2);
+    g.userData = { id: sp.id, base: sp.y, model: m, halo }; gearGroup.add(g);
+  }
+}
+function gearTick(dt, now) {
+  if (useCd > 0) useCd -= dt;
+  if (gearGroup) for (const g of [...gearGroup.children]) {
+    g.userData.model.rotation.y += dt * 1.6; g.position.y = g.userData.base + Math.sin(now / 400) * 0.15; g.userData.halo.scale.setScalar(1 + Math.sin(now / 250) * 0.08);
+    if (mode === 'play' && g.position.distanceTo(me.body.p) < 1.6) pickGear(g);
+  }
+  // íman de moedas
+  if (save.held === 'g-magnet' && world) for (const k of world.coins) if (!k.got) { const dx = me.body.p.x - k.x, dy = me.body.p.y - k.y, dz = me.body.p.z - k.z, d = Math.hypot(dx, dy, dz); if (d < 9 && d > 0.3) { const s = Math.min(1, dt * 6 / d * 3); k.x += dx * s; k.y += dy * s; k.z += dz * s; k.m.position.set(k.x, k.y, k.z); } }
+  // efeitos
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t -= dt; if (f.v) { if (f.grav) f.v.y -= f.grav * dt; f.m.position.addScaledVector(f.v, dt); }
+    if (f.grow) f.m.scale.multiplyScalar(1 + f.grow * dt); if (f.fade) f.m.material.opacity = Math.max(0, f.t / f.life) * f.fade;
+    if (f.hit && !f.done) { const P = f.m.position;
+      for (const b of bots) if (!b.gone && b.body.p.distanceTo(P) < 1.1) { f.done = true; botHit(b, f.hit); break; }
+      if (!f.done) for (const [id, r] of remotes) if (r.avatar && r.world === world?.id && r.cur && Math.hypot(r.cur.x - P.x, r.cur.y + 1 - P.y, r.cur.z - P.z) < 1.2) { f.done = true; net.send({ t: 'hit', to: id, k: f.hit }); r.avatar.say({ water: '💦', snow: '🥶', bubble: '🫧' }[f.hit] || '!'); break; }
+      if (f.done && f.hit !== 'water') f.t = 0; }
+    if (f.t <= 0) { scene.remove(f.m); if (f.own) f.m.geometry.dispose(); fx.splice(i, 1); } }
+  // tamanhos temporários (varinha, martelo)
+  for (const b of bots) if (b.fxT > 0) { b.fxT -= dt; if (b.fxT <= 0) b.avatar.root.scale.set(1, 1, 1); }
+  if (me.fxT > 0) { me.fxT -= dt; if (me.fxT <= 0) me.avatar.root.scale.set(1, 1, 1); }
+}
+function pickGear(g) {
+  const id = g.userData.id, it = gearItem(id); gearGroup.remove(g); disposeOwn(g);
+  if (!save.gear.includes(id)) save.gear.push(id); save.held = id; store(); applyHeld(); sfx.win(); me.avatar.emote('cheer');
+  toast(`🎒 Encontraste: ${it.icon} ${it.name}! (${save.gear.length}/${GEAR.length})`, 3000); setTimeout(() => toast(it.tip, 2600), 3100);
+}
+function heldPassive() {
+  const B = me.body, p = gearItem(save.held)?.passive;
+  if (B.fly > 1e6 && !world?.build) B.fly = 0;
+  if (p === 'speed') B.speedMul = 1.6; if (p === 'hover') { B.speedMul = 1.45; B.glide = true; B.glideV = 2; }
+  if (p === 'gravity') { B.jumpMul = 1.12; B.gravMul = 0.5; } if (p === 'spring') B.jumpMul = 1.42;
+  if (p === 'umbrella') { B.glide = true; B.glideV = 1.6; } if (p === 'balloon') { B.glide = true; B.glideV = 1.1; B.jumpMul = 1.15; }
+  if (p === 'carpet') B.fly = 1e9;
+}
+function applyHeld() {
+  me.avatar.setHeld(save.held); setAbilities();
+  const u = $('useBtn'), it = gearItem(save.held);
+  if (it && it.use) { u.textContent = it.icon; u.classList.remove('hidden'); } else u.classList.add('hidden');
+  if (!it || it.use !== 'zoom') zoomOn = false;
+  net.send(helloMsg());
+}
+const fwd = () => new THREE.Vector3(Math.sin(me.avatar.body.rotation.y), 0, Math.cos(me.avatar.body.rotation.y));
+function shoot(kind, opts) {
+  const f = fwd(), B = me.body; const geo = new THREE.SphereGeometry(opts.r, 12, 10);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: opts.color, transparent: true, opacity: opts.op ?? 0.95 }));
+  m.position.set(B.p.x + f.x * 0.8, B.p.y + 0.5, B.p.z + f.z * 0.8); scene.add(m);
+  const v = f.clone().multiplyScalar(opts.speed); v.y = opts.up || 0;
+  fx.push({ m, v, t: opts.life, life: opts.life, grav: opts.grav || 0, hit: kind, own: true, fade: opts.fade });
+}
+function burst(pos, colors, n = 26, speed = 5) {
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.03), new THREE.MeshBasicMaterial({ color: colors[i % colors.length], transparent: true })); m.position.copy(pos); scene.add(m);
+    const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2; fx.push({ m, v: new THREE.Vector3(Math.cos(a) * speed * Math.cos(e), Math.sin(e) * speed + 2, Math.sin(a) * speed * Math.cos(e)), t: 1.4, life: 1.4, grav: 9, own: true, fade: 1 }); }
+}
+function botsInFront(range, cos = 0.35) { const f = fwd(), B = me.body; return bots.filter((b) => { const dx = b.body.p.x - B.p.x, dz = b.body.p.z - B.p.z, d = Math.hypot(dx, dz); return d < range && Math.abs(b.body.p.y - B.p.y) < 2.5 && (d < 0.8 || (dx * f.x + dz * f.z) / d > cos); }); }
+function remotesInFront(range) { const f = fwd(), B = me.body; return [...remotes.entries()].filter(([, r]) => { if (!r.avatar || r.world !== world?.id || !r.cur) return false; const dx = r.cur.x - B.p.x, dz = r.cur.z - B.p.z, d = Math.hypot(dx, dz); return d < range && (d < 0.8 || (dx * f.x + dz * f.z) / d > 0.35); }); }
+const BOT_SAY = { sword: ['ai! 😂', 'ei!! 🤣', 'não vale!', 'espera aí!'], water: ['molhaste-me! 💦', 'aaah água fria!', 'hahaha 💦'], snow: ['brrr 🥶', 'que frio!', 'vou-me vingar ❄️'], bubble: ['estou a voar! 🫧', 'uiii', 'tira-me daqui 😂'], wand: ['fiquei pequenino!', 'magia?! 🪄', 'heheh'], hammer: ['boing! 😵', 'fiquei achatado!', 'haha'], photo: ['📸', 'xis!', 'sai bem?'], confetti: ['festa!! 🎉', 'yay!', 'woo!'] };
+function botHit(b, kind) {
+  const B = me.body, dx = b.body.p.x - B.p.x, dz = b.body.p.z - B.p.z, d = Math.hypot(dx, dz) || 1;
+  if (kind === 'sword') { b.body.v.set(dx / d * 7, 6, dz / d * 7); b.body.ground = null; }
+  if (kind === 'bubble') { b.body.fly = 2.5; b.body.v.y = 7; }
+  if (kind === 'snow') { b.pause = 1.6; }
+  if (kind === 'wand') { b.avatar.root.scale.setScalar(0.5); b.fxT = 8; }
+  if (kind === 'hammer') { b.avatar.root.scale.set(1.15, 0.5, 1.15); b.fxT = 2; }
+  if (kind === 'photo' || kind === 'confetti') b.avatar.emote(kind === 'photo' ? 'wave' : 'cheer');
+  if (Math.random() < 0.7) b.say(rnd(BOT_SAY[kind] || ['!']), ctx);
+}
+/** Quando alguém da família me acerta. */
+function hitMe(kind, who) {
+  const B = me.body;
+  const msg = { sword: `⚔️ ${who} deu-te com a espada de espuma!`, water: `💦 ${who} molhou-te!`, snow: `❄️ ${who} acertou-te com uma bola de neve!`, bubble: `🫧 ${who} pôs-te numa bolha!`, wand: `🪄 ${who} pôs-te pequenino!`, hammer: `🔨 Boing! ${who} achatou-te!` }[kind];
+  if (msg) toast(msg, 2200);
+  if (kind === 'sword') { B.v.y = 6; B.ground = null; } if (kind === 'bubble') { B.fly = Math.max(B.fly, 2.5); B.v.y = 7; }
+  if (kind === 'wand') { me.avatar.root.scale.setScalar(0.5); me.fxT = 8; } if (kind === 'hammer') { me.avatar.root.scale.set(1.15, 0.5, 1.15); me.fxT = 2; }
+  if (kind === 'water') burst(B.p.clone().add(new THREE.Vector3(0, 1, 0)), ['#4fc3f7', '#b3e5fc'], 12, 2);
+}
+/** Efeito visual de usar um objeto (também para o avatar da família). */
+function gearFx(kind, av, mine) {
+  const p = av.root.position, f = new THREE.Vector3(Math.sin(av.body.rotation.y), 0, Math.cos(av.body.rotation.y));
+  if (kind === 'confetti') burst(p.clone().add(new THREE.Vector3(f.x * 0.6, 2.2, f.z * 0.6)), ['#e53935', '#43a047', '#1e88e5', '#ffd600', '#ab47bc'], 40, 6);
+  if (kind === 'photo') { const fl = $('flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 120); }
+  if (kind === 'wand' || kind === 'teleport') burst(p.clone().add(new THREE.Vector3(f.x, 1.6, f.z)), ['#fff59d', '#e1bee7', '#ffffff'], 18, 3);
+}
+function useGear() {
+  const it = gearItem(save.held); if (!it || !it.use || useCd > 0 || mode !== 'play') return;
+  const k = it.use, B = me.body; me.avatar.useAnim(); net.send({ t: 'use', k }); useCd = 0.35;
+  switch (k) {
+    case 'melee': case 'hammer': { const kind = k === 'melee' ? 'sword' : 'hammer'; tone(k === 'melee' ? 300 : 160, 0.1, 'triangle', 0.08); botsInFront(2.8).forEach((b) => botHit(b, kind)); remotesInFront(2.8).forEach(([id]) => net.send({ t: 'hit', to: id, k: kind })); useCd = 0.5; } break;
+    case 'water': for (let i = 0; i < 4; i++) setTimeout(() => shoot('water', { r: 0.12, color: '#4fc3f7', speed: 16, up: 2.5, grav: 9, life: 1.1, op: 0.85 }), i * 60); tone(900, 0.12, 'sine', 0.04); useCd = 0.3; break;
+    case 'snow': shoot('snow', { r: 0.2, color: '#ffffff', speed: 14, up: 5, grav: 14, life: 2 }); tone(500, 0.08, 'triangle', 0.05); useCd = 0.45; break;
+    case 'bubble': shoot('bubble', { r: 0.45, color: '#b3e5fc', speed: 6, up: 0.6, life: 3.5, op: 0.5 }); tone(700, 0.15, 'sine', 0.05); useCd = 0.8; break;
+    case 'wand': { const t = botsInFront(9, 0.6); t.slice(0, 1).forEach((b) => botHit(b, 'wand')); remotesInFront(9).slice(0, 1).forEach(([id]) => net.send({ t: 'hit', to: id, k: 'wand' })); gearFx('wand', me.avatar, true); tone(1200, 0.2, 'sine', 0.05); useCd = 1; } break;
+    case 'confetti': gearFx('confetti', me.avatar, true); bots.filter((b) => b.body.p.distanceTo(B.p) < 14).forEach((b) => botHit(b, 'confetti')); sfx.win(); useCd = 1.5; break;
+    case 'photo': gearFx('photo', me.avatar, true); bots.filter((b) => b.body.p.distanceTo(B.p) < 12).forEach((b) => botHit(b, 'photo')); tone(1500, 0.05, 'square', 0.05); toast('📸 Que linda foto!'); useCd = 1.2; break;
+    case 'zoom': zoomOn = !zoomOn; toast(zoomOn ? '🔭 A ver ao longe' : '🔭 Vista normal'); break;
+    case 'teleport': { const r = [...remotes.values()].find((x) => x.world === world?.id && x.cur); gearFx('teleport', me.avatar, true);
+      if (r) { B.teleport(r.cur.clone().add(new THREE.Vector3(1.2, 0.2, 0))); toast(`✨ Foste ter com ${r.name}!`); } else { B.teleport(me.cpPos); toast('✨ Voltaste ao último ponto'); } sfx.check(); useCd = 2; } break;
+    case 'tramp': { const f = fwd(); const x = B.p.x + f.x * 2, z = B.p.z + f.z * 2, y = (B.ground ? B.feet : world.groundBelow(x, z, B.feet + 0.5).top); if (y < -50) return; const s = world.bouncer(x, y + 0.25, z, 2.2, 2.2, 18, '#ff4081'); tempSolid(s, 10); sfx.pop(); useCd = 1.5; } break;
+    case 'block': { const s = world.block(B.p.x, B.feet - 0.3, B.p.z, 2.4, 0.6, 2.4, '#80deea'); if (B.v.y < 0) B.v.y = 0; tempSolid(s, 6); tone(600, 0.06, 'square', 0.05); useCd = 0.6; } break;
+  }
+}
+function tempSolid(s, secs) { const w0 = world; setTimeout(() => { if (world === w0) world.removeSolid(s); }, secs * 1000); }
+$('useBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); useGear(); audio(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyE' || e.code === 'KeyF') useGear(); });
+$('bBag').onclick = () => { closePanels(); show('bagP', true); drawBag(); };
+function drawBag() {
+  $('bagTitle').textContent = `🎒 A minha mochila · ${save.gear.length}/${GEAR.length}`;
+  $('bagBody').innerHTML = `<p style="color:#607d8b;margin:0 0 10px">Os objetos estão escondidos pelos mundos. Toca num que já tenhas para o segurar.</p><div class="grid">` + GEAR.map((g) => {
+    const has = save.gear.includes(g.id), sel = save.held === g.id;
+    return has ? `<button class="it ${sel ? 'sel' : ''}" data-g="${g.id}"><span class="e">${g.icon}</span>${g.name}<small>${sel ? '✋ Na mão' : g.use ? 'tocar para usar' : 'poder especial'}</small></button>`
+      : `<button class="it lock" disabled><span class="e">❓</span><small style="color:#78909c">${g.hint}</small></button>`;
+  }).join('') + `</div>${save.held ? '<div class="row"><button class="btn g" id="bagNone">Guardar o que tenho na mão</button></div>' : ''}`;
+  $('bagBody').querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { const g = gearItem(b.dataset.g); save.held = g.id; store(); applyHeld(); sfx.pop(); toast(`${g.icon} ${g.tip}`, 2400); drawBag(); });
+  const n = $('bagNone'); if (n) n.onclick = () => { save.held = null; store(); applyHeld(); drawBag(); };
+}
+applyHeld();

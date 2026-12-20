@@ -1,8 +1,9 @@
 // Personagem em estilo de desenho animado: formas redondas, sombreado em tons e contorno escuro.
 import * as THREE from 'three';
-import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220b';
-import { faceMaterial, FACE_ACCS } from './face.js?v=20261220b';
-import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220b';
+import { toon, glow, texMat, paint, sph, cap, cone, cyl, tor, box, mesh, lock, tube, shape, inkAll, starShape, heartShape, darker, lighter, isLight, latheGeo, SPH, disposeOwn, bake } from './toon.js?v=20261220d';
+import { faceMaterial, FACE_ACCS } from './face.js?v=20261220d';
+import { buildGearModel, gearItem } from './gear.js?v=20261220d';
+import { wingsFor, buildPetModel, buildPetHat } from './extras.js?v=20261220d';
 
 export const R = 0.42, HC = 0.36; // raio da cabeça e centro (no grupo da cabeça)
 const HEAD_Y = 1.62, HIP_Y = 0.78;
@@ -328,7 +329,16 @@ export class Avatar {
     this.pet = group; scene.add(group); this.petPos.copy(this.root.position).add(new THREE.Vector3(1, 0, -1)); group.position.copy(this.petPos);
   }
 
-  setConfig(cfg, scene) { this.cfg = { ...cfg }; this.build(); if (scene) this.buildPet(scene); }
+  setConfig(cfg, scene) { this.cfg = { ...cfg }; const h = this.held; this.held = null; this.build(); if (scene) this.buildPet(scene); if (h) this.setHeld(h); }
+  /** Objeto da mochila na mão (ou debaixo dos pés). */
+  setHeld(id) {
+    if (this.held === id && this.heldObj) return; if (this.heldObj) { this.heldObj.parent?.remove(this.heldObj); disposeOwn(this.heldObj); this.heldObj = null; }
+    this.held = id || null; if (!id) return; const gi = gearItem(id); if (!gi) return;
+    const m = buildGearModel(id); this.heldObj = m;
+    if (gi.mount === 'feet') { m.position.set(0, 0.02, 0); this.body.add(m); this.feetItem = true; }
+    else { m.position.set(0.05, -0.6, 0.06); m.rotation.x = Math.PI / 2; this.armR.add(m); this.feetItem = false; }
+  }
+  useAnim() { this.anim.useT = 0.35; }
   setInk(on) { if (this._ink === on) return; this._ink = on; this.root.traverse((o) => { if (o.userData.hull) o.visible = on; }); }
 
   setName(name, color = 'rgba(0,0,0,.45)') {
@@ -357,6 +367,9 @@ export class Avatar {
     else if (!st.grounded) { AL.rotation.z = -2.5; AR.rotation.z = 2.5; L.rotation.x = st.vy > 0 ? 0.5 : -0.3; R2.rotation.x = st.vy > 0 ? -0.3 : 0.4; }
     else if (st.speed > 0.3) { const s = Math.sin(t * 11) * Math.min(1, st.speed / 6) * 0.8; L.rotation.x = s; R2.rotation.x = -s; AL.rotation.x = -s; AR.rotation.x = s; b.position.y = Math.abs(Math.cos(t * 11)) * 0.06; this.head.rotation.z = Math.sin(t * 5.5) * 0.04; }
     else { AL.rotation.z = -0.05 - Math.sin(t * 2) * 0.03; AR.rotation.z = 0.05 + Math.sin(t * 2) * 0.03; this.head.rotation.x = Math.sin(t * 1.3) * 0.03; }
+    if (this.heldObj && !this.feetItem && !a.emote) { const u = a.useT > 0 ? Math.sin((1 - a.useT / 0.35) * Math.PI) : 0; AR.rotation.x = -0.95 - u * 0.9; AR.rotation.z = 0.12; }
+    if (a.useT > 0) a.useT -= dt;
+    if (this.feetItem) b.position.y += 0.12 + Math.sin(t * 3) * 0.04;
     if (this.wings) this.wings.forEach((w) => { w.rotation.y = w.userData.side * (0.4 + Math.sin(t * (st.grounded ? 3 : 14)) * 0.25); });
     if (this.flame) this.flame.forEach((f) => { f.visible = !st.grounded; f.scale.y = 0.8 + Math.random() * 0.6; });
     if (this.balloon) this.balloon.position.x = 0.5 + Math.sin(t * 1.5) * 0.08;

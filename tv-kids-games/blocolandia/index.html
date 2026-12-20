@@ -11,6 +11,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:sy
 canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
 button{font-family:inherit;cursor:pointer}
+#useBtn{position:absolute;right:calc(env(safe-area-inset-right) + 128px);bottom:calc(env(safe-area-inset-bottom) + 60px);width:70px;height:70px;border-radius:50%;border:4px solid #fff;background:rgba(255,193,7,.92);font-size:32px;box-shadow:0 4px 0 rgba(0,0,0,.25);pointer-events:auto;touch-action:none}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}#flash.on{opacity:.9;transition:none}
+#bagBody .it.lock{opacity:.75;background:#eceff1}#bagBody .it small{display:block;font-size:11px;margin-top:3px}
 #followBtn{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 96px);background:#ef6c00;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:900;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:auto;max-width:90vw}
 #bFamily.on{background:rgba(239,108,0,.85)}
 #familyBody .code{display:inline-block;background:#fff3e0;color:#e65100;font-weight:900;letter-spacing:4px;padding:4px 10px;border-radius:10px;font-size:20px}
@@ -94,6 +97,7 @@ button{font-family:inherit;cursor:pointer}
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="flash"></div>
 
 <div id="hud" class="hidden">
   <div class="top">
@@ -111,10 +115,12 @@ button{font-family:inherit;cursor:pointer}
     <button class="ib" id="bChat" title="Conversar">💬</button>
     <button class="ib" id="bEmote" title="Emotes">😀</button>
     <button class="ib" id="bPlayers" title="Jogadores">👥</button>
+    <button class="ib" id="bBag" title="Mochila">🎒</button>
     <button class="ib" id="bFamily" title="Jogar juntos">👨‍👧</button>
   </div>
   <div id="stick"><div id="knob"></div></div>
   <button id="jump">⤒</button>
+  <button id="useBtn" class="hidden">✋</button>
   <div id="buildBar" class="hidden"></div>
   <button id="followBtn" class="hidden"></button>
 </div>
@@ -160,6 +166,11 @@ button{font-family:inherit;cursor:pointer}
   <div class="body" id="playersBody"></div>
 </div>
 
+<div class="panel hidden" id="bagP">
+  <header><h2 id="bagTitle">🎒 A minha mochila</h2><button class="x" data-close="bagP">✕</button></header>
+  <div class="body" id="bagBody"></div>
+</div>
+
 <div class="panel hidden" id="familyP">
   <header><h2>👨‍👧 Jogar juntos</h2><button class="x" data-close="familyP">✕</button></header>
   <div class="body" id="familyBody"></div>
@@ -174,6 +185,6 @@ button{font-family:inherit;cursor:pointer}
 
 <script src="./peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="./js/main.js?v=20261220b"></script>
+<script type="module" src="./js/main.js?v=20261220d"></script>
 </body>
 </html>

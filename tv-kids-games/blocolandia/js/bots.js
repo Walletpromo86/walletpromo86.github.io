@@ -1,8 +1,8 @@
 // Jogadores simulados: andam, saltam, falham, falam e fazem emotes como se fossem pessoas online.
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220b';
-import { Body, HH } from './engine.js?v=20261220b';
-import { randomAvatar } from './items.js?v=20261220b';
+import { Avatar } from './avatar.js?v=20261220d';
+import { Body, HH } from './engine.js?v=20261220d';
+import { randomAvatar } from './items.js?v=20261220d';
 
 export const NAMES = [
   'Bia_Estrela', 'Tiago2016', 'LeoGamerPT', 'Mia_Unicornio', 'Duarte_Pro', 'Inesinha12', 'RafaBlocks', 'Matilde_xD', 'GuiNinja', 'Leonor_Fofa',
@@ -121,7 +121,7 @@ export class Bot {
     const w = this.world, B = this.body, wps = w.waypoints;
     if (this.pause > 0) { this.pause -= dt; return { dir: { x: 0, z: 0 }, jump: false }; }
     // avançar quando já está na plataforma-alvo (ou noutra mais à frente)
-    if (B.ground) { const gi = wps.indexOf(B.ground); if (gi >= this.wp) { this.wp = gi + 1; this.newOffset(); } }
+    { const G = B.ground || B.bouncedFrom || B.inFan?.base; if (G) { const gi = wps.indexOf(G); if (gi >= this.wp) { this.wp = gi + 1; this.newOffset(); } } }
     // pontos de controlo
     for (const c of w.checkpoints) if (Math.hypot(B.p.x - c.x, B.p.z - c.z) < 1.4 && Math.abs(B.feet - c.y) < 1.2 && (!this.cp || c.index > this.cp.index)) { this.cp = c; this.cpPos = new THREE.Vector3(c.x, c.y, c.z); this.cpWp = Math.max(0, wps.indexOf(B.ground) + 1); }
     // chegada
@@ -130,6 +130,8 @@ export class Bot {
     if (target) { tx = target.x + (target.w > 3 ? this.offset : this.offset * 0.4); tz = target.z; if (w.race) { tx = this.lane ?? 0; tz = target.z + target.d / 2 - 0.5; } }
     else if (w.finishPos) { tx = w.finishPos.x; tz = w.finishPos.z; }
     else return { dir: { x: 0, z: 0 }, jump: false };
+    // a subir (trampolim, elevador): não bater no teto, esperar até passar a altura do alvo
+    if (!B.ground && B.v.y > 2 && target && target.top > B.feet + 1 && !B.inFan) return { dir: { x: 0, z: 0 }, jump: false };
     // dentro da coluna de vento: ficar no centro até estar acima da plataforma seguinte
     if (B.inFan && target && B.feet < target.top + 0.6) { const f = B.inFan, fx = f.x - B.p.x, fz = f.z - B.p.z, fd = Math.hypot(fx, fz); return { dir: fd > 0.3 ? { x: fx / fd * 0.6, z: fz / fd * 0.6 } : { x: 0, z: 0 }, jump: false }; }
     const dx = tx - B.p.x, dz = tz - B.p.z, d = Math.hypot(dx, dz) || 1;

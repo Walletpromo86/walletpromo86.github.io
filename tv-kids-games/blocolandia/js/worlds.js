@@ -1,7 +1,7 @@
 // Mundos da Blocolândia. Cada mundo devolve metadados usados pelo jogo e pelos jogadores simulados.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261220j';
-import { addCar, loop } from './worlds2.js?v=20261220j';
+import { World, flat } from './engine.js?v=20261229d';
+import { addCar, loop } from './worlds2.js?v=20261229d';
 
 export function textSprite(text, { bg = 'rgba(0,0,0,.55)', fg = '#fff', font = 48, scale = 0.012 } = {}) {
   const c = document.createElement('canvas'); const g = c.getContext('2d'); g.font = `bold ${font}px sans-serif`;
@@ -19,7 +19,7 @@ export const WORLDS = {
   obby: { name: 'Obby da Lava', icon: '🔥', sky: '#ffd8c2', reward: 100, desc: '12 fases em 3 andares: trampolins, barras, tapetes, vento e plataformas que caem.' },
   tower: { name: 'Torre Arco-Íris', icon: '🌈', sky: '#cfe8ff', reward: 90, desc: '4 patamares com barras giratórias e degraus que desaparecem, até à nuvem.' },
   race: { name: 'Grande Corrida', icon: '🏁', sky: '#e8f5e9', reward: 0, desc: 'Corre contra os outros jogadores, com pista de cima e trampolim.' },
-  hide: { name: 'Esconde-Esconde', icon: '🙈', sky: '#fff3e0', reward: 0, desc: 'Encontra toda a gente em 2 minutos.' },
+  hide: { name: 'Esconde-Esconde Mágico', icon: '🙈', sky: '#fff3e0', reward: 0, desc: 'Gruta de cristal por baixo, castelo de 3 pisos, labirinto, casas nas árvores e ilha nas nuvens. 3 minutos para encontrar todos!' },
   build: { name: 'Construção', icon: '🧱', sky: '#b3e5fc', reward: 0, desc: 'Constrói o que quiseres com blocos.' },
   city: { name: 'Cidade Blocolândia', icon: '🏙️', sky: '#90caf9', reward: 0, desc: 'Uma cidade enorme para explorar, com 40 moedas escondidas.' },
   town: { name: 'Vila', icon: '🏘️', sky: '#b3e5fc', reward: 0, desc: 'Um bairro enorme: casas por dentro, escola, hospital, lojas, parque, carros para apanhar boleia.' },

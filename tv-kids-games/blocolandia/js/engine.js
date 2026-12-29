@@ -227,12 +227,15 @@ export const HW = 0.38, HH = 1.0, GRAV = -28, JUMP = 11.2, SPEED = 6.5;
 /** Corpo físico de uma personagem (posição = centro). */
 export class Body {
   constructor(x = 0, y = 1, z = 0) { this.p = new THREE.Vector3(x, y, z); this.v = new THREE.Vector3(); this.ground = null; this.face = 0; this.speedMul = 1; this.fly = 0; this.glide = false; this.airJumps = 0; this.airLeft = 0; this.jumpMul = 1; this.gravMul = 1; this.glideV = 2.6; this.jet = false; this.fuel = 2.5; this.shield = 0; }
-  overlap(s) { return Math.abs(this.p.x - s.x) < HW + s.w / 2 && Math.abs(this.p.y - s.y) < HH + s.h / 2 && Math.abs(this.p.z - s.z) < HW + s.d / 2; }
+  overlap(s) { return Math.abs(this.p.x - s.x) < HW + s.w / 2 && Math.abs(this.p.y - s.y) < HH + s.h / 2 - 0.002 && Math.abs(this.p.z - s.z) < HW + s.d / 2; }
 
   /** dir: {x,z} pedido (comprimento até 1); devolve 'lava' | 'fell' | null */
   step(dt, world, dir, jump, held = false) {
     const P = this.p, V = this.v; this.bounced = false; this.bouncedFrom = null; this.knocked = false; this.climbing = false; this.inFan = false;
-    if (this.ground && this.ground.base) { P.x += this.ground.dx; P.y += this.ground.dy; P.z += this.ground.dz; }
+    // em cima de uma diversão/carro (plataforma com caminho): acompanha-a sempre, mesmo a descer depressa
+    const ride = this.ground && this.ground.fn ? this.ground : null;
+    if (ride && this.rel) { P.x = ride.x + this.rel.x; P.z = ride.z + this.rel.z; P.y = ride.top + HH + 0.001; if (V.y < 0) V.y = 0; }
+    else if (this.ground && this.ground.base) { P.x += this.ground.dx; P.y += this.ground.dy; P.z += this.ground.dz; }
     if (this.ground?.belt) { const b = this.ground.belt; P.x += b.x * b.speed * dt; P.z += b.z * b.speed * dt; }
     if (this.fly > 0) this.fly -= dt;
     const len = Math.min(1, Math.hypot(dir.x, dir.z)); const target = SPEED * this.speedMul * len;
@@ -264,6 +267,9 @@ export class Body {
       if (V.y <= 0 && P.y > s.y) { P.y = s.y + s.h / 2 + HH; V.y = 0; this.ground = s; }
       else if (V.y > 0) { P.y = s.y - s.h / 2 - HH - 1e-3; V.y = 0; }
     }
+    // continua agarrado à diversão se ela fugiu por baixo dos pés (sem ter saltado)
+    if (!this.ground && ride && !jumped && Math.abs(P.x - ride.x) < ride.w / 2 + HW && Math.abs(P.z - ride.z) < ride.d / 2 + HW && P.y - HH - ride.top > -0.7 && P.y - HH - ride.top < 1.6) { P.y = ride.top + HH + 0.001; V.y = 0; this.ground = ride; }
+    if (this.ground && this.ground.fn) { (this.rel ||= { x: 0, z: 0 }); this.rel.x = Math.max(-this.ground.w / 2, Math.min(this.ground.w / 2, P.x - this.ground.x)); this.rel.z = Math.max(-this.ground.d / 2, Math.min(this.ground.d / 2, P.z - this.ground.z)); } else this.rel = null;
     // rampas e escorregas
     this.sliding = false;
     if (!this.ground) for (const r of world.ramps) {

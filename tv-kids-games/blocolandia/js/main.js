@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261220j';
-import { Body, HH } from './engine.js?v=20261220j';
-import { buildTown, buildPark } from './worlds2.js?v=20261220j';
-import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, buildFloors, BUILD_COLORS } from './worlds.js?v=20261220j';
-import { POWERS, EFFECTS, power, effect, Aura } from './magic.js?v=20261220j';
-import { GEAR, gearItem, buildGearModel } from './gear.js?v=20261220j';
-import { Bot, NAMES } from './bots.js?v=20261220j';
-import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261220j';
-import { buildPetModel, buildPetHat } from './extras.js?v=20261220j';
-import { Net, newCode } from './net.js?v=20261220j';
-import { inkAll, disposeOwn } from './toon.js?v=20261220j';
+import { Avatar } from './avatar.js?v=20261229d';
+import { Body, HH } from './engine.js?v=20261229d';
+import { buildTown, buildPark, buildHideMagic } from './worlds2.js?v=20261229d';
+import { WORLDS, buildLobby, buildObby, buildTower, buildRace, buildHide, buildBuild, buildCity, buildGiant, buildFloors, BUILD_COLORS } from './worlds.js?v=20261229d';
+import { POWERS, EFFECTS, power, effect, Aura } from './magic.js?v=20261229d';
+import { GEAR, gearItem, buildGearModel } from './gear.js?v=20261229d';
+import { Bot, NAMES } from './bots.js?v=20261229d';
+import { ITEMS, SLOTS, DEFAULT_AVATAR, item, itemsFor, migrateAvatar } from './items.js?v=20261229d';
+import { buildPetModel, buildPetHat } from './extras.js?v=20261229d';
+import { Net, newCode } from './net.js?v=20261229d';
+import { inkAll, disposeOwn } from './toon.js?v=20261229d';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -92,7 +92,7 @@ const sysMsg = (t) => addChat('', t, 'sys');
 let toastT; function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 
 /* ================= jogadores simulados ================= */
-const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 5, build: 4, city: 10, giant: 6, floors: 6, town: 12, park: 12 };
+const BOT_COUNT = { lobby: 12, obby: 5, tower: 4, race: 5, hide: 8, build: 4, city: 10, giant: 6, floors: 6, town: 12, park: 12 };
 const botCount = (id) => (save.noBots && id !== 'hide' ? 0 : BOT_COUNT[id]);
 function freeName() {
   const used = new Set(bots.map((b) => b.name));
@@ -138,6 +138,7 @@ function updServer() { $('server').textContent = `👥 ${bots.length + 1 + (type
 /* ================= mundos ================= */
 function clearWorld() {
   clearTimeout(joinTimer); bots.forEach((b) => b.avatar.dispose()); bots = [];
+  stars.forEach((s) => scene.remove(s.m)); stars = [];
   if (world) world.dispose(); world = null; me.body.fly = 0; raceState = null; hideState = null; $('count').classList.add('hidden'); show('buildBar', false); ghost.visible = false;
 }
 function loadWorld(id, fromPortal) {
@@ -149,8 +150,8 @@ function loadWorld(id, fromPortal) {
   setTimeout(() => { $('loadSub').textContent = `Servidor #${serverId} · ${BOT_COUNT[id] + 1}/${BOT_COUNT[id] + 4} jogadores`; }, 600);
   setTimeout(() => {
     clearWorld();
-    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHide, build: buildBuild, city: buildCity, giant: buildGiant, floors: buildFloors, town: buildTown, park: buildPark })[id](scene);
-    world.finalize();
+    world = id === 'lobby' ? buildLobby(scene, onPortal, onShopTrigger) : ({ obby: buildObby, tower: buildTower, race: buildRace, hide: buildHideMagic, build: buildBuild, city: buildCity, giant: buildGiant, floors: buildFloors, town: buildTown, park: buildPark })[id](scene);
+    world.finalize(); setupStars();
     scene.background = new THREE.Color(WORLDS[id].sky); scene.fog = new THREE.Fog(WORLDS[id].sky, 70, 200);
     const sp = world.spawn.clone(); const fromP = fromPortal && id === 'lobby' && world.portals.find((p) => p.id === fromPortal); if (fromP) sp.set(fromP.x, 0, 28);
     me.body.teleport(sp); camYaw = 0; deaths = 0; me.cp = null; me.cpPos = world.spawn.clone(); me.finished = false;
@@ -206,7 +207,7 @@ function startHide() {
   const spots = [...world.spots].sort(() => Math.random() - 0.5);
   hiders().forEach((b, i) => { b.spot = spots[i % spots.length]; b.hiding = false; b.found = false; b.body.teleport(world.spawn.clone().add(new THREE.Vector3((i - 2) * 1.5, 0, 2))); });
   me.body.teleport(world.spawn.clone()); camYaw = Math.PI; // de costas para o mapa enquanto conta
-  hideState = { phase: 'count', t: 10.5, found: 0, total: hiders().length, left: 120 };
+  hideState = { phase: 'count', t: 10.5, found: 0, total: hiders().length, left: 180 };
   setTimeout(() => bots[0]?.say('conta até 10! 🙈', ctx), 600);
 }
 function hideTick(dt) {
@@ -373,7 +374,7 @@ function loop(now) {
     for (let i = 0; i < n; i++) { const h = dt / n; world.update(h); if (mode !== 'title') playerStep(h); for (const b of [...bots]) b.update(h, ctx); }
   }
   try { netTick(dt); } catch (e) { console.warn(e); }
-  gearTick(dt, now); magicTick(dt); powersTick(dt);
+  gearTick(dt, now); magicTick(dt); powersTick(dt); starsTick(dt);
   { const vis = mode !== 'shop'; for (const b of bots) if (b.avatar.root.visible !== vis) { b.avatar.root.visible = vis; if (b.avatar.pet) b.avatar.pet.visible = vis; } }
   inkT -= dt; if (inkT <= 0) { inkT = 0.4; for (const b of bots) b.avatar.setInk(b.avatar.root.position.distanceTo(camera.position) < 16); }
   // personagem
@@ -1041,3 +1042,30 @@ function freeze(av, secs) {
   const old = ices.find((c) => c.av === av); if (old) { old.t = Math.max(old.t, secs); return; }
   const m = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 1.3), new THREE.MeshLambertMaterial({ color: '#b3e5fc', transparent: true, opacity: 0.55, depthWrite: false })); m.position.y = 1.3; av.root.add(m); ices.push({ av, m, t: secs });
 }
+
+/* ---- ⭐ Estrelas mágicas: escondidas em todos os mundos, renovam-se todos os dias ---- */
+let stars = [];
+function starSave() { const today = new Date().toISOString().slice(0, 10); if (!save.stars || save.stars.day !== today) save.stars = { day: today, w: {} }; return save.stars; }
+function setupStars() {
+  stars = []; if (!world || world.build) return;
+  let pos = world.stars;
+  if (!pos) { // escolhe sítios bons (de preferência altos e variados), sempre os mesmos para cada mundo
+    let seed = [...world.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0; const rnd2 = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const ok = world.solids.filter((s) => !s.fn && !s.crumble && !s.cycle && !s.vanish && !s.bouncy && !s.off && s.w >= 1.2 && s.d >= 1.2 && s.w < 40 && s.top > 0.4 && s.top < 60);
+    const pool = ok.map((s) => ({ s, k: s.top + rnd2() * 6 })).sort((a, b) => b.k - a.k).slice(0, 60).sort(() => rnd2() - 0.5);
+    pos = []; for (const { s } of pool) { const p = new THREE.Vector3(s.x, s.top + 1, s.z); if (pos.every((q) => q.distanceTo(p) > 8)) pos.push(p); if (pos.length >= 8) break; }
+  }
+  const got = starSave().w[world.id] || [];
+  pos.forEach((p, i) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture('⭐'), depthWrite: false })); m.scale.set(1.3, 1.3, 1); m.position.copy(p); m.visible = !got.includes(i); scene.add(m); stars.push({ m, p: p.clone(), i, got: got.includes(i) }); });
+  if (stars.length) { const n = stars.filter((s) => s.got).length; setTimeout(() => toast(n >= stars.length ? `🌟 Já encontraste as ${stars.length} estrelas deste mundo hoje!` : `⭐ Há ${stars.length} estrelas mágicas escondidas aqui (${n}/${stars.length}). Encontra-as!`, 3500), 2500); }
+}
+function starsTick(dt) {
+  if (!stars.length || mode !== 'play') return; const B = me.body, t = performance.now() / 1000;
+  for (const st of stars) { if (st.got) continue; st.m.position.y = st.p.y + Math.sin(t * 2 + st.i) * 0.2; st.m.material.rotation = Math.sin(t * 1.5 + st.i) * 0.3;
+    if (Math.hypot(B.p.x - st.p.x, B.p.y - st.p.y, B.p.z - st.p.z) < 1.5) { st.got = true; st.m.visible = false; const sv = starSave(); (sv.w[world.id] ||= []).push(st.i);
+      const n = sv.w[world.id].length; save.coins += 10; sfx.coin(); myAura.burst('✨', st.p.clone(), 14, 3, 1, 0.8);
+      if (n >= stars.length) { save.coins += 50; sfx.win(); me.avatar.emote('cheer'); toast(`🌟 Encontraste TODAS as estrelas de ${WORLDS[world.id].name}! +60 🪙`, 3500); }
+      else toast(`⭐ Estrela mágica ${n}/${stars.length} · +10 🪙`, 2000);
+      store(); updCoins(); } }
+}
+window.__portalFx = (who) => { if (who !== me.body) return; sfx.check(); myAura.burst('✨', who.p.clone(), 16, 3, 1, 0.7); toast('✨ Viagem mágica!', 1200); };

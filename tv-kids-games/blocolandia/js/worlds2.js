@@ -1,7 +1,7 @@
 // Mundos grandes: Vila (bairro com casas, escola, hospital, lojas, carros) e Parque de Diversões.
 import * as THREE from 'three';
-import { World, flat } from './engine.js?v=20261220j';
-import { textSprite } from './worlds.js?v=20261220j';
+import { World, flat } from './engine.js?v=20261229d';
+import { textSprite } from './worlds.js?v=20261229d';
 
 /* ---------------- peças reutilizáveis ---------------- */
 export function carModel(color, kind = 'car') {
@@ -199,3 +199,129 @@ export function buildPark(scene) {
   w.spawn.set(0, 0.1, -64); w.wander = [[-60, -60, 60, 60]]; w.totalCoins = w.coins.length;
   return w;
 }
+
+/* ---------------- 🙈 Esconde-Esconde Mágico (3 níveis: gruta, chão, céu) ---------------- */
+/** Portal mágico: quem entra aparece no destino. */
+export function portal(w, x, y, z, dest, color = '#ab47bc', label = '') {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.22, 10, 28), flat(color)); ring.position.set(x, y + 1.5, z); ring.userData.dyn = true; w.group.add(ring);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); disc.position.copy(ring.position); disc.userData.dyn = true; w.group.add(disc);
+  w.deco(x, y + 0.08, z, 3, 0.15, 3, '#fff59d');
+  w.anims.push((dt, t) => { ring.rotation.y = t * 1.2; disc.rotation.y = t * 1.2; disc.material.opacity = 0.35 + Math.sin(t * 4) * 0.12; });
+  w.trigger(x, y + 1, z, 1.6, 2, 1.6, (who) => { if (who.portalT && who.portalT > performance.now()) return; who.portalT = performance.now() + 1500; who.teleport(new THREE.Vector3(dest.x, dest.y, dest.z)); window.__portalFx?.(who); });
+  if (label) sign(w, label, x, y + 3.6, z, 'rgba(123,31,162,.85)');
+}
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+export function buildHideMagic(scene) {
+  const w = new World(scene); w.id = 'hide'; w.hide = true; w.killY = -25;
+  const S = 120, H = S / 2, spots = [], V = (x, y, z) => spots.push(new THREE.Vector3(x, y, z));
+  // chão em quadrados de 10 m; três têm entradas para a gruta
+  const holes = [{ x: -15, z: -30, w: 3.4, d: 17 }, { x: 25, z: 5, w: 3.4, d: 15 }, { x: -35, z: 25, w: 3.4, d: 3.4 }];
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+    const cx = -H + 5 + i * 10, cz = -H + 5 + j * 10;
+    const hole = holes.find((h) => Math.abs(h.x - cx) < 5 + h.w / 2 && Math.abs(h.z - cz) < 5 + h.d / 2) || null;
+    w.slab(cx, 0, cz, 10, 10, 1, (i + j) % 2 ? '#8bc34a' : '#7cb342', hole);
+  }
+  [[0, H + 0.5, S, 1], [0, -H - 0.5, S, 1], [H + 0.5, 0, 1, S], [-H - 0.5, 0, 1, S]].forEach(([x, z, sx, sz]) => w.block(x, 2, z, sx, 4, sz, '#8d6e63'));
+  w.spawn.set(0, 0.1, -52); sign(w, '🙈 Esconde-Esconde Mágico', 0, 5, -46, 'rgba(255,111,0,.9)');
+  w.deco(0, 0.03, -20, 4, 0.05, 64, '#ffe0b2'); w.deco(0, 0.03, 0, 100, 0.05, 4, '#ffe0b2');
+
+  /* ===== 💎 Gruta de Cristal (piso de baixo, chão a -8) ===== */
+  const GY = -8; w.block(0, GY - 0.5, 0, 100, 1, 100, '#4a148c');
+  [[0, 50.5, 101, 1], [0, -50.5, 101, 1], [50.5, 0, 1, 101], [-50.5, 0, 1, 101]].forEach(([x, z, sx, sz]) => w.block(x, GY + 3.5, z, sx, 7, sz, '#311b92'));
+  // salas (paredes com passagens)
+  [[-20, -10, 0.8, 40], [20, 10, 0.8, 40], [0, 18, 40, 0.8], [-30, 30, 40, 0.8], [30, -22, 40, 0.8]].forEach(([x, z, sx, sz]) => {
+    if (sx > sz) { w.block(x - sx / 4 - 1.5, GY + 3.5, z, sx / 2 - 3, 7, sz, '#311b92'); w.block(x + sx / 4 + 1.5, GY + 3.5, z, sx / 2 - 3, 7, sz, '#311b92'); }
+    else { w.block(x, GY + 3.5, z - sz / 4 - 1.5, sx, 7, sz / 2 - 3, '#311b92'); w.block(x, GY + 3.5, z + sz / 4 + 1.5, sx, 7, sz / 2 - 3, '#311b92'); }
+  });
+  const R = rng(7);
+  for (let k = 0; k < 70; k++) { const x = -46 + R() * 92, z = -46 + R() * 92; if (Math.abs(x + 15) < 3 && z > -40 && z < -20) continue; const c = ['#e040fb', '#40c4ff', '#69f0ae', '#ff4081', '#ffd740'][k % 5], h = 1 + R() * 2.5;
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5 + R() * 0.4), new THREE.MeshBasicMaterial({ color: c })); m.scale.y = h; m.position.set(x, GY + h * 0.45, z); w.group.add(m); }
+  for (let k = 0; k < 24; k++) { const x = -45 + R() * 90, z = -45 + R() * 90; w.deco(x, GY + 0.6, z, 0.3, 1.2, 0.3, '#fff9c4'); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: ['#76ff03', '#18ffff', '#ea80fc'][k % 3] })); cap.position.set(x, GY + 1.2, z); w.group.add(cap); }
+  // rio subterrâneo com pontes
+  w.deco(35, GY + 0.05, 0, 6, 0.08, 98, '#29b6f6'); [-30, 0, 30].forEach((z) => w.plat(35, GY + 0.25, z, 7, 0.5, 3, '#8d6e63'));
+  // vagoneta da mina (diversão: salta para dentro)
+  { const cart = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 2.6), flat('#6d4c41')); b.position.y = 0.45; cart.add(b);
+    w.deco(0, GY + 0.04, -35, 1.6, 0.05, 28, '#9e9e9e'); w.pathMover(2, 0.6, 2.6, pingPong(0, -48, 0, -22, 4), { visual: cart }); }
+  // sala do tesouro (com baú e portal para o castelo)
+  w.block(-38, GY + 0.5, 38, 1.4, 1, 1, '#8d6e63'); w.deco(-38, GY + 1.05, 38, 1.5, 0.15, 1.1, '#ffca28');
+  w.trigger(-38, GY + 1, 38, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('hide-cave', 30); }); sign(w, '💎 Tesouro da Gruta', -38, GY + 4, 38, 'rgba(123,31,162,.85)');
+  // degraus de pedra e plataformas na gruta
+  w.plat(-30, GY + 1, -30, 4, 2, 4, '#5e35b1'); w.plat(-26, GY + 2.5, -30, 3, 1, 3, '#7e57c2'); w.plat(-22, GY + 4, -32, 3, 1, 3, '#9575cd');
+  w.bouncer(10, GY + 0.25, 35, 3, 3, 16, '#00e5ff'); w.plat(10, GY + 5.5, 42, 6, 0.6, 4, '#7e57c2');
+  [[-40, -40], [-30, -28], [-21, -32], [10, 42], [40, 30], [40, -40], [-10, 10], [15, -10], [-45, 5], [30, 40], [-40, 30], [0, 30], [45, 45], [-5, -45]]
+    .forEach(([x, z], i) => V(x, i === 2 ? GY + 4.5 : i === 3 ? GY + 5.8 : GY, z));
+  // entradas: escadaria, escorrega e vento
+  w.stairs(-15, GY, -21.6, 0, -1, 16, 3, 0.5, 1, '#9575cd'); sign(w, '⬇️ Gruta de Cristal', -15, 3.5, -20, 'rgba(94,53,177,.9)');
+  w.ramp(25, -2.3, 0.05, 25, 12.3, GY + 0.1, 3, '#00b0ff', { slide: true, rails: '#e1f5fe', thick: 0.3 }); sign(w, '🌀 Escorrega para a gruta', 25, 3.5, -4, 'rgba(0,145,234,.9)');
+  w.fan(-35, GY, 25, 3, 3, 9.5, 46); sign(w, '🌬️ Vento mágico (sobe da gruta)', -35, 4, 25, 'rgba(0,150,136,.9)');
+
+  /* ===== 🏘️ Aldeia (chão) ===== */
+  house(w, -40, -42, { floors: 2, wall: '#ffe0b2', roof: '#d84315', door: 1, roofLadder: true, name: '🏠 Casa da Avó' }); V(-42, 3.6, -44); V(-37, 0, -44); V(-40, 7.3, -42);
+  house(w, 40, -42, { floors: 1, wall: '#b3e5fc', roof: '#1565c0', door: 1, roofLadder: true }); V(38, 0, -44); V(40, 3.7, -42);
+  // casas da árvore com pontes de corda
+  const tops = [[22, -30, 7], [32, -22, 8], [44, -28, 9], [40, -14, 7]];
+  tops.forEach(([x, z, y], i) => { w.block(x, y / 2, z, 1.2, y, 1.2, '#6d4c41'); w.plat(x, y + 0.25, z, 5, 0.5, 5, '#a1887f'); w.deco(x, y + 4.6, z, 6.5, 2.2, 6.5, '#2e7d32'); w.deco(x, y + 6.2, z, 4, 1.2, 4, '#43a047');
+    [[x, z - 2.4, 5, 0.15], [x - 2.4, z, 0.15, 5], [x + 2.4, z, 0.15, 5]].forEach(([a, b, sx, sz]) => w.block(a, y + 1, b, sx, 1, sz, '#8d6e63'));
+    if (i === 0) { w.block(x, y / 2, z + 0.95, 1.2, y, 0.5, '#6d4c41'); w.ladder(x, 0, z + 1.5, y + 0.6, 'z'); } V(x - 1, y + 0.5, z - 1); });
+  for (let i = 0; i < tops.length - 1; i++) { const [x0, z0, y0] = tops[i], [x1, z1, y1] = tops[i + 1]; const n = 8; for (let k = 1; k < n; k++) { const t = k / n; w.plat(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + 0.2 - Math.sin(t * Math.PI) * 0.5, z0 + (z1 - z0) * t, 1.4, 0.2, 1.4, '#bcaaa4'); } }
+  slideTower(w, 46, -6, 6.5, 1, '#ff7043', 9); sign(w, '🌳 Aldeia das Árvores', 32, 13, -22, 'rgba(46,125,50,.9)');
+
+  /* ===== 🌿 Labirinto de sebes ===== */
+  { const N = 6, C = 5, X0 = -55, Z0 = -15, R2 = rng(3); const vis = new Set(), walls = new Set();
+    for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) { walls.add(`v${i},${j}`); walls.add(`h${j},${i}`); }
+    const st = [[0, 0]]; vis.add('0,0');
+    while (st.length) { const [a, b] = st[st.length - 1]; const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => [a + dx, b + dz, dx, dz]).filter(([x, z]) => x >= 0 && z >= 0 && x < N && z < N && !vis.has(`${x},${z}`));
+      if (!nb.length) { st.pop(); continue; } const [x, z, dx, dz] = nb[Math.floor(R2() * nb.length)];
+      if (dx) walls.delete(`v${Math.max(a, x)},${b}`); else walls.delete(`h${a},${Math.max(b, z)}`); vis.add(`${x},${z}`); st.push([x, z]); }
+    walls.delete('h0,0'); walls.delete(`h${N - 1},${N}`);
+    for (const k of walls) { const [p, q] = k.slice(1).split(',').map(Number); if (k[0] === 'v') w.block(X0 + p * C, 1.3, Z0 + q * C + C / 2, 0.8, 2.6, C + 0.8, '#2e7d32'); else w.block(X0 + p * C + C / 2, 1.3, Z0 + q * C, C + 0.8, 2.6, 0.8, '#2e7d32'); }
+    sign(w, '🌿 Labirinto', X0 + 15, 4.5, Z0 - 1.5, 'rgba(27,94,32,.9)');
+    w.block(X0 + 27.5, 0.5, Z0 + 27.5, 1.4, 1, 1, '#8d6e63'); w.deco(X0 + 27.5, 1.05, Z0 + 27.5, 1.5, 0.15, 1.1, '#ffca28'); w.trigger(X0 + 27.5, 1, Z0 + 27.5, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('hide-maze', 25); });
+    [[1, 1], [4, 0], [2, 3], [5, 2], [0, 4], [3, 5], [5, 5]].forEach(([a, b]) => V(X0 + a * C + C / 2, 0, Z0 + b * C + C / 2)); }
+
+  /* ===== 🏰 Castelo de 3 pisos com torres ===== */
+  { const cx = 25, cz = 38, W = 18, FH = 4, col = '#e1bee7', st = '#ce93d8';
+    for (let f = 0; f < 3; f++) { const y = f * FH;
+      w.block(cx, y + FH / 2, cz + W / 2, W, FH, 0.6, col); w.block(cx - W / 2, y + FH / 2, cz, 0.6, FH, W, col); w.block(cx + W / 2, y + FH / 2, cz, 0.6, FH, W, col);
+      if (f === 0) { w.block(cx - 5.5, y + FH / 2, cz - W / 2, 7, FH, 0.6, col); w.block(cx + 5.5, y + FH / 2, cz - W / 2, 7, FH, 0.6, col); w.block(cx, y + 3.4, cz - W / 2, 4, 1.2, 0.6, col); }
+      else w.block(cx, y + FH / 2, cz - W / 2, W, FH, 0.6, col);
+      [-5, 0, 5].forEach((dx) => w.deco(cx + dx, y + 2.2, cz - W / 2 - 0.05, 1.2, 1.4, 0.6, '#7e57c2'));
+      const hz = f % 2 ? cz - 5.5 : cz + 5.5; w.slab(cx, (f + 1) * FH, cz, W, W, 0.4, f < 2 ? '#f3e5f5' : st, { x: cx - 2.6, z: hz, w: 8.4, d: 2.6 });
+      w.stairs(cx - 6.8, y, hz, 1, 0, 8, 2.4, FH / 8, 1, f % 2 ? '#ba68c8' : '#ab47bc'); }
+    // salas: trono, quarto da princesa, biblioteca
+    w.block(cx + 4, 0.6, cz + 6, 2, 1.2, 1.4, '#ffd54f'); w.block(cx + 4, 1.8, cz + 6.6, 2, 2, 0.3, '#ffca28'); sign(w, '👑 Sala do Trono', cx + 4, 3.4, cz + 5, 'rgba(255,160,0,.9)');
+    const bed = w.block(cx + 4, FH + 0.35, cz + 5, 2.4, 0.7, 3, '#f48fb1'); bed.bouncy = 13; w.deco(cx + 4, FH + 2.5, cz + 6.6, 2.6, 2.4, 0.1, '#f8bbd0');
+    for (let k = 0; k < 4; k++) w.block(cx + 3.5 + k * 1.6, 2 * FH + 1.2, cz + 8.3, 1.2, 2.4, 0.8, ['#8d6e63', '#a1887f'][k % 2]);
+    // torres nos cantos (escada até ao topo)
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b], i) => { const tx = cx + a * (W / 2 + 1.2), tz = cz + b * (W / 2 + 1.2); w.block(tx, 8, tz, 3, 16, 3, '#b39ddb'); w.deco(tx, 17.2, tz, 3.4, 2.4, 3.4, '#7b1fa2');
+      w.plat(tx, 16.2, tz, 3.6, 0.4, 3.6, '#9575cd'); if (i < 2) w.ladder(tx, 0, tz - 1.85, 16.4, 'z'); V(tx, 16.4, tz); });
+    // muralha no telhado
+    [[cx, cz - W / 2, W, 0.4], [cx, cz + W / 2, W, 0.4], [cx - W / 2, cz, 0.4, W], [cx + W / 2, cz, 0.4, W]].forEach(([a, b, sx, sz]) => w.block(a, 3 * FH + 0.6, b, sx, 0.8, sz, st));
+    sign(w, '🏰 Castelo Encantado', cx, 3 * FH + 4, cz - W / 2, 'rgba(123,31,162,.9)');
+    V(cx + 6, 0, cz + 2); V(cx - 5, FH, cz); V(cx + 6, FH, cz - 6); V(cx - 5, 2 * FH, cz - 2); V(cx + 6, 2 * FH, cz + 7); V(cx, 3 * FH, cz);
+    portal(w, cx + 5, 3 * FH, cz - 5, { x: -36, y: GY, z: 34 }, '#e040fb', '✨ Portal para a Gruta');
+    portal(w, -42, GY, 32, { x: cx + 1, y: 3 * FH, z: cz - 3 }, '#e040fb', '✨ Portal para o Castelo'); }
+
+  /* ===== ☁️ Ilha nas nuvens (por um vento gigante) ===== */
+  { w.fan(0, 0, 25, 3, 3, 26, 46); sign(w, '☁️ Vento para as Nuvens', 0, 4, 22, 'rgba(2,136,209,.9)');
+    w.island(0, 26, 34, 7, '#fafafa'); w.plat(-9, 25.6, 34, 4, 0.8, 4, '#ffffff'); w.plat(9, 25.6, 34, 4, 0.8, 4, '#ffffff'); w.plat(0, 25.6, 45, 4, 0.8, 4, '#ffffff');
+    ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#ab47bc'].forEach((c, i) => w.deco(0, 30 + i * 0.35, 40, 12 - i * 0.7, 0.35, 0.5, c));
+    w.block(0, 26.5, 36, 1.4, 1, 1, '#8d6e63'); w.deco(0, 27.05, 36, 1.5, 0.15, 1.1, '#ffca28'); w.trigger(0, 27, 36, 3, 2, 3, (who) => { if (who.isPlayer) window.__openChest?.('hide-sky', 35); });
+    sign(w, '🌈 Ilha do Arco-Íris', 0, 33, 34, 'rgba(255,193,7,.9)'); V(-9, 26, 34); V(9, 26, 34); V(0, 26, 45); V(-4, 26, 30);
+    portal(w, 4, 26, 31, { x: 0, y: 0.1, z: -44 }, '#29b6f6', '✨ Voltar ao início'); w.gear('g-wings', -4, 27.3, 38); }
+
+  /* ===== 🎪 Recreio e jardim mágico ===== */
+  slideTower(w, -6, 4, 4, 1, '#ec407a', 8); w.bouncer(6, 0.25, 6, 3, 3, 17, '#ffca28'); w.bouncer(10, 0.25, 10, 2.4, 2.4, 19, '#ff7043'); V(-6, 4, 4);
+  [[45, 12, 3, '#f06292'], [50, 18, 5, '#ba68c8'], [44, 22, 7, '#4fc3f7'], [50, 28, 9, '#ffd54f'], [44, 34, 11, '#81c784']].forEach(([x, z, y, c]) => { w.block(x, y / 2, z, 0.6, y, 0.6, '#66bb6a'); w.plat(x, y + 0.2, z, 3.2, 0.4, 3.2, c); w.deco(x, y + 0.5, z, 1, 0.3, 1, '#fff59d'); });
+  V(44, 11.4, 34); sign(w, '🌸 Flores gigantes', 46, 5, 10, 'rgba(216,27,96,.9)');
+  [[-20, 40], [-10, 46], [-48, 46], [-52, -50], [52, 52], [10, -40]].forEach(([x, z]) => { w.deco(x, 0.8, z, 2.2, 1.6, 2.2, '#2e7d32'); w.deco(x, 1.7, z, 1.6, 0.5, 1.6, '#388e3c'); V(x, 0, z); });
+  for (let k = 0; k < 14; k++) { const a = k * 0.45; w.tree(Math.cos(a) * 54, Math.sin(a) * 54); }
+  w.gear('g-binoc', 32, 8.8, -22); w.gear('g-snow', -40, 7.4, -42); w.gear('g-jet', -26, GY + 3.2, -30); w.powerup(-15, 1.3, -48, 'fly');
+
+  // ⭐ estrelas mágicas escondidas em cada nível
+  w.stars = [[-40, GY + 1, 38], [10, GY + 6.8, 42], [-22, GY + 5.2, -32], [44, 9.4, -28], [-30, 1, 12], [25, 13.2, 38], [cx2(), 17.4, 27], [0, 27.4, 45], [50, 10.4, 28], [-40, 8.3, -42]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  w.spots = spots; w.wander = [[-55, -55, 55, 55]];
+  return w;
+}
+function cx2() { return 25 + 10.2; }
